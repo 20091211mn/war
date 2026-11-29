@@ -12,7 +12,8 @@ public class Player : Fighter
     };
     CharacterController cc; public Camera cam; Transform gun; Transform[] gunRoot = new Transform[3]; GameObject flash;
     float yaw, pitch, vy, nextShot, reloadEnd, reloadStart, respawnAt, bobT, stepT, flashEnd, kick;
-    public int cur; public bool aim;
+    public int cur; public bool aim, netControlled; Light flashLight;
+    public float Yaw => yaw; public float Pitch => pitch; public float RespawnAt => respawnAt;
     int[] ammoA = new int[3], resA = new int[3];
     public int ammo => ammoA[cur]; public int reserve => resA[cur];
     public Vector2 touchMove; public bool touchFire; public Vector2 touchLook;
@@ -40,7 +41,7 @@ public class Player : Fighter
     }
     void BuildGuns()
     {
-        Color dk = new Color(0.09f, 0.09f, 0.11f), mt = new Color(0.22f, 0.23f, 0.26f), lt = new Color(0.3f, 0.31f, 0.34f), tan = new Color(0.42f, 0.36f, 0.26f), wood = new Color(0.4f, 0.26f, 0.14f);
+        Color dk = new Color(0.09f, 0.09f, 0.11f), mt = new Color(0.22f, 0.23f, 0.26f), lt = new Color(0.3f, 0.31f, 0.34f), glv = new Color(0.14f, 0.14f, 0.15f), tan = new Color(0.42f, 0.36f, 0.26f), wood = new Color(0.4f, 0.26f, 0.14f);
         for (int i = 0; i < 3; i++) { var r = new GameObject("g" + i).transform; r.SetParent(gun, false); gunRoot[i] = r; }
         // 0: بندقية (طراز M4): جسم علوي وسفلي، سكة، ماسورة وكاتم لهب، مقبض ومخزن مائل وكتف
         Part(0, PrimitiveType.Cube, new Vector3(0, 0.02f, 0.02f), new Vector3(0.06f, 0.075f, 0.32f), mt);
@@ -54,6 +55,8 @@ public class Player : Fighter
         Part(0, PrimitiveType.Cube, new Vector3(0, -0.09f, 0.06f), new Vector3(0.04f, 0.15f, 0.07f), dk, 12f);
         Part(0, PrimitiveType.Cube, new Vector3(0, -0.09f, -0.1f), new Vector3(0.035f, 0.1f, 0.045f), dk, -15f);
         Part(0, PrimitiveType.Cube, new Vector3(0, -0.01f, -0.28f), new Vector3(0.05f, 0.09f, 0.2f), tan);
+        Part(0, PrimitiveType.Cube, new Vector3(0, -0.075f, 0.27f), new Vector3(0.075f, 0.07f, 0.11f), glv);
+        Part(0, PrimitiveType.Cube, new Vector3(0.0f, -0.06f, -0.1f), new Vector3(0.06f, 0.06f, 0.07f), glv);
         // 1: رشاش خفيف قصير مع كاتم ومخزن طويل
         Part(1, PrimitiveType.Cube, new Vector3(0, 0.0f, 0.0f), new Vector3(0.06f, 0.09f, 0.28f), mt);
         Part(1, PrimitiveType.Cube, new Vector3(0, 0.055f, 0.02f), new Vector3(0.03f, 0.02f, 0.24f), dk);
@@ -62,6 +65,8 @@ public class Player : Fighter
         Part(1, PrimitiveType.Cube, new Vector3(0, -0.085f, -0.09f), new Vector3(0.035f, 0.09f, 0.045f), dk, -15f);
         Part(1, PrimitiveType.Cube, new Vector3(0, 0.0f, -0.2f), new Vector3(0.03f, 0.03f, 0.18f), lt);
         Part(1, PrimitiveType.Cube, new Vector3(0, 0.08f, 0.1f), new Vector3(0.04f, 0.035f, 0.05f), dk);
+        Part(1, PrimitiveType.Cube, new Vector3(0, -0.06f, 0.2f), new Vector3(0.07f, 0.07f, 0.1f), glv);
+        Part(1, PrimitiveType.Cube, new Vector3(0, -0.06f, -0.09f), new Vector3(0.06f, 0.06f, 0.07f), glv);
         // 2: شوتغن: ماسورة طويلة وأنبوب ذخيرة ومضخّة خشبية وكتف خشبي
         Part(1 + 1, PrimitiveType.Cube, new Vector3(0, 0.0f, 0.0f), new Vector3(0.065f, 0.09f, 0.3f), mt);
         Part(2, PrimitiveType.Cylinder, new Vector3(0, 0.025f, 0.45f), new Vector3(0.035f, 0.2f, 0.035f), dk, 90f);
@@ -69,9 +74,12 @@ public class Player : Fighter
         Part(2, PrimitiveType.Cube, new Vector3(0, -0.035f, 0.3f), new Vector3(0.06f, 0.05f, 0.14f), wood);
         Part(2, PrimitiveType.Cube, new Vector3(0, -0.085f, -0.08f), new Vector3(0.035f, 0.09f, 0.045f), dk, -15f);
         Part(2, PrimitiveType.Cube, new Vector3(0, -0.02f, -0.27f), new Vector3(0.055f, 0.1f, 0.24f), wood);
+        Part(2, PrimitiveType.Cube, new Vector3(0, -0.06f, 0.3f), new Vector3(0.08f, 0.07f, 0.12f), glv);
+        Part(2, PrimitiveType.Cube, new Vector3(0, -0.06f, -0.08f), new Vector3(0.06f, 0.06f, 0.07f), glv);
         // وميض الفوهة
         flash = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(flash.GetComponent<Collider>()); flash.transform.SetParent(gun, false);
         flash.transform.localScale = new Vector3(0.16f, 0.16f, 0.1f); Mat.Set(flash, new Color(1f, 0.85f, 0.4f)); flash.SetActive(false);
+        if (Game.I == null || !Game.I.LowQ) { flashLight = flash.AddComponent<Light>(); flashLight.type = LightType.Point; flashLight.range = 7f; flashLight.intensity = 2.2f; flashLight.color = new Color(1f, 0.72f, 0.35f); flashLight.shadows = LightShadows.None; }
     }
     void Equip(int i)
     {
@@ -83,7 +91,7 @@ public class Player : Fighter
 
     void Update()
     {
-        if (!Alive) { if (Time.time > respawnAt) Respawn(); return; }
+        if (!Alive) { if (Time.time > respawnAt && !netControlled) Respawn(); return; }
         Vector2 look = touchLook; touchLook = Vector2.zero;
         bool aimNow = aim;
 #if !UNITY_ANDROID && !UNITY_IOS
@@ -134,6 +142,7 @@ public class Player : Fighter
                 }
                 float rc = w.recoil * (aimNow ? 0.6f : 1f); kick += rc; pitch -= rc * 0.5f; yaw += Random.Range(-0.12f, 0.12f) * rc;
                 gun.localPosition += new Vector3(0, 0.005f, -0.06f - (w.pellets > 1 ? 0.08f : 0f)); flashEnd = Time.time + 0.045f;
+                if (Game.I != null) Game.I.Casing(cam.transform.position + cam.transform.right * 0.2f - cam.transform.up * 0.12f + cam.transform.forward * 0.3f, cam.transform.right);
             }
         }
         flash.SetActive(Time.time < flashEnd);
@@ -157,6 +166,12 @@ public class Player : Fighter
     protected override void OnHurt(Fighter src) { lastHit = Time.time; Snd.PlayHurt(transform.position); }
     protected override void OnDeath() { respawnAt = Time.time + 3f; aim = false; }
     public void ReviveNow() { respawnAt = 0f; }
+    public void KillNet() { OnDeath(); }
+    public void NetRespawn(Vector3 pos)
+    {
+        hp = 100; for (int i = 0; i < 3; i++) { ammoA[i] = Ws[i].mag; resA[i] = Ws[i].reserve; }
+        reloadEnd = 0; cc.enabled = false; transform.position = pos; cc.enabled = true;
+    }
     void Respawn()
     {
         hp = 100; for (int i = 0; i < 3; i++) { ammoA[i] = Ws[i].mag; resA[i] = Ws[i].reserve; }

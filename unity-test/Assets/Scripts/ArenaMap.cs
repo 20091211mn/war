@@ -90,7 +90,10 @@ public static class ArenaMap
         Color groundC = style == 1 ? new Color(0.82f, 0.7f, 0.46f) : style == 2 ? new Color(0.9f, 0.93f, 0.96f) : new Color(0.36f, 0.37f, 0.38f);
         Color wallC = style == 1 ? new Color(0.7f, 0.6f, 0.42f) : style == 2 ? new Color(0.45f, 0.48f, 0.52f) : new Color(0.5f, 0.48f, 0.45f);
         var ground = GameObject.CreatePrimitive(PrimitiveType.Cube); ground.transform.SetParent(root, false); ground.name = "Ground";
-        ground.transform.position = new Vector3(0, -0.5f, 0); ground.transform.localScale = new Vector3(260, 1, 260); Mat.Set(ground, groundC);
+        ground.transform.position = new Vector3(0, -0.5f, 0); ground.transform.localScale = new Vector3(260, 1, 260);
+        var tex = new Texture2D(128, 128, TextureFormat.RGB24, true); tex.wrapMode = TextureWrapMode.Repeat;
+        for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) { float n = Mathf.PerlinNoise(x * 0.07f, y * 0.07f) * 0.6f + Mathf.PerlinNoise(x * 0.35f + 5, y * 0.35f) * 0.4f; float g = Mathf.Lerp(0.78f, 1f, n); tex.SetPixel(x, y, new Color(g, g, g)); }
+        tex.Apply(); ground.GetComponent<Renderer>().sharedMaterial = Mat.Textured(groundC, tex, new Vector2(30, 30));
         Wall(new Vector3(-85, 0, -85), new Vector3(85, 0, -85), 4, wallC); Wall(new Vector3(-85, 0, 85), new Vector3(85, 0, 85), 4, wallC);
         Wall(new Vector3(-85, 0, -85), new Vector3(-85, 0, 85), 4, wallC); Wall(new Vector3(85, 0, -85), new Vector3(85, 0, 85), 4, wallC);
 

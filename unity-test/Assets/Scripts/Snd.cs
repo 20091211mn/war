@@ -45,6 +45,21 @@ public static class Snd
     static AudioClip Step() { if (step == null) { var rnd = new System.Random(11); float lp = 0; step = Make("step", 0.14f, (t, u) => { lp += ((float)(rnd.NextDouble() * 2 - 1) - lp) * 0.12f; return lp * Mathf.Exp(-t * 28f) * 1.4f; }); } return step; }
     static AudioClip Hurt() { if (hurt == null) hurt = Make("hurt", 0.25f, (t, u) => Mathf.Sin(6.2832f * (160f - 80f * u) * t) * Mathf.Exp(-t * 12f) * 0.7f); return hurt; }
 
+    static AudioSource amb;
+    // ريح خفيفة متواصلة (ضوضاء مرشّحة بتموّج بطيء) كصوت محيط
+    public static void StartAmbient()
+    {
+        if (amb != null) return;
+        var go = new GameObject("Amb"); Object.DontDestroyOnLoad(go); amb = go.AddComponent<AudioSource>(); amb.loop = true; amb.spatialBlend = 0f; amb.volume = 0.22f;
+        var rnd = new System.Random(5); float lp = 0f, lp2 = 0f;
+        amb.clip = Make("amb", 6f, (t, u) =>
+        {
+            float nz = (float)(rnd.NextDouble() * 2 - 1); lp += (nz - lp) * 0.025f; lp2 += (lp - lp2) * 0.2f;
+            float gust = 0.55f + 0.45f * Mathf.Sin(6.2832f * u * 2f + 1f); float edge = Mathf.Min(1f, Mathf.Min(u, 1f - u) * 25f);
+            return lp2 * 5f * gust * edge;
+        });
+        amb.Play();
+    }
     static void Ensure()
     {
         if (pool != null && pool[0] != null) return;

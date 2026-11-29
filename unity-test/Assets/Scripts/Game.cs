@@ -4,9 +4,9 @@ using UnityEngine;
 using UnityEngine.Networking;
 
 // يبني العالم كله بالكود: أرض ومبانٍ وبوتات واجهة HUD (OnGUI) وأزرار لمس
-public class Game : MonoBehaviour
+public partial class Game : MonoBehaviour
 {
-    public const string Version = "1.0.6";
+    public const string Version = "1.1.0";
     const string UpdateUrl = "https://raw.githubusercontent.com/20091211mn/war/main/unity-test/version.json";
     public static Game I; Light sun; public Color skyCol = new Color(0.55f, 0.72f, 0.92f);
     string updMsg = "", updLink = "";
@@ -26,17 +26,19 @@ public class Game : MonoBehaviour
     {
         I = this; Application.targetFrameRate = 60; QualitySettings.vSyncCount = 0;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight; RenderSettings.ambientSkyColor = new Color(0.55f, 0.7f, 0.95f); RenderSettings.ambientEquatorColor = new Color(0.55f, 0.58f, 0.52f); RenderSettings.ambientGroundColor = new Color(0.32f, 0.28f, 0.22f);
-        RenderSettings.fog = false;
+        RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 55f; RenderSettings.fogEndDistance = 230f;
         foreach (var c in FindObjectsOfType<Camera>()) Destroy(c.gameObject);
         foreach (var l in FindObjectsOfType<Light>()) Destroy(l.gameObject);
         sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.transform.rotation = Quaternion.Euler(38, -35, 0); sun.intensity = 1.25f; sun.color = new Color(1f, 0.95f, 0.84f); sun.shadows = LightShadows.Soft;
         mapIdx = PlayerPrefs.GetInt("map", 0); botCount = PlayerPrefs.GetInt("bots", 10); lowQ = PlayerPrefs.GetInt("lowq", Application.isMobilePlatform ? 1 : 0) == 1; ApplyQuality();
+        Net.playerName = PlayerPrefs.GetString("pname", "Player" + Random.Range(10, 99)); lastIp = PlayerPrefs.GetString("lastip", "");
+        Snd.StartAmbient();
         ShowMenu();
         StartCoroutine(CheckUpdate());
         Ads.Init();
     }
 
-    public void Feed(string t) { feed.Add(new KeyValuePair<string, float>(t, Time.time + 5f)); if (feed.Count > 5) feed.RemoveAt(0); }
+    public void Feed(string t, bool local = false) { feed.Add(new KeyValuePair<string, float>(t, Time.time + 5f)); if (feed.Count > 5) feed.RemoveAt(0); if (!local) Net.BroadcastFeed(t); }
 
     // تحديث: يقرأ version.json من GitHub؛ إن كان الإصدار أحدث يظهر شريط تحديث يفتح رابط التنزيل
     [System.Serializable] class VInfo { public string version; public string url; public string notes; }
@@ -61,7 +63,7 @@ public class Game : MonoBehaviour
 
     void Build()
     {
-        var pg = new GameObject("Player"); pg.transform.position = SpawnPoint(1); player = pg.AddComponent<Player>(); player.team = 1; all.Add(player);
+        var pg = new GameObject("Player"); pg.transform.position = SpawnPoint(1); player = pg.AddComponent<Player>(); player.team = 1; player.netId = 0; all.Add(player);
         for (int i = 0; i < botCount; i++) AddBot(i % 2 == 0 ? 0 : 1);
         for (int i = 0; i < 2; i++) AddBot(0);
         paused = false; Cursor.lockState = CursorLockMode.None;
@@ -73,6 +75,10 @@ public class Game : MonoBehaviour
         if (mapIdx == 0) { groundR = FarmMap.Build(world); bldR = FarmMap.Rends; skyCol = new Color(0.55f, 0.72f, 0.92f); }
         else { groundR = ArenaMap.Build(world, mapIdx); bldR = ArenaMap.Rends; skyCol = mapIdx == 1 ? new Color(0.72f, 0.82f, 0.95f) : mapIdx == 2 ? new Color(0.74f, 0.8f, 0.88f) : new Color(0.58f, 0.64f, 0.74f); }
         RenderSettings.ambientSkyColor = skyCol;
+        Color zen = mapIdx == 0 ? new Color(0.32f, 0.52f, 0.9f) : mapIdx == 1 ? new Color(0.4f, 0.62f, 0.92f) : mapIdx == 2 ? new Color(0.5f, 0.62f, 0.78f) : new Color(0.33f, 0.4f, 0.55f);
+        Color hor = mapIdx == 0 ? new Color(0.8f, 0.88f, 0.96f) : mapIdx == 1 ? new Color(0.96f, 0.9f, 0.78f) : mapIdx == 2 ? new Color(0.88f, 0.92f, 0.96f) : new Color(0.7f, 0.72f, 0.76f);
+        skyCol = hor; if (sky != null) Destroy(sky.gameObject); sky = SkyDome.Create(hor, zen, mapIdx == 3 ? 0.9f : mapIdx == 2 ? 0.8f : 0.6f);
+        RenderSettings.fogColor = hor; RenderSettings.ambientSkyColor = Color.Lerp(hor, zen, 0.5f);
         if (menuCam != null) menuCam.backgroundColor = skyCol;
     }
     void ApplyQuality()
@@ -84,9 +90,11 @@ public class Game : MonoBehaviour
     // ---------- القائمة الرئيسية ----------
     static readonly string[] MapNames = { "FARM HARVEST", "DESERT OUTPOST", "SNOW BASE", "URBAN RUINS" };
     static readonly int[] BotOpts = { 6, 10, 16 };
-    int mapIdx = 0, botCount = 10; bool paused, lowQ; Camera menuCam; float menuT;
+    int mapIdx = 0, botCount = 10; bool paused, lowQ; Camera menuCam; float menuT; SkyDome sky;
+    public int MapIndex => mapIdx; public bool LowQ => lowQ; public Player PlayerObj => player;
     void ShowMenu()
     {
+        Net.Stop(); menuScreen = 0; menuFade = 0f;
         if (player != null) { Destroy(player.gameObject); player = null; }
         foreach (var f in all) if (f != null) Destroy(f.gameObject);
         all.Clear(); score[0] = score[1] = 0;
@@ -99,6 +107,12 @@ public class Game : MonoBehaviour
     void StartMatch()
     {
         if (menuCam != null) Destroy(menuCam.gameObject);
+        menuCam = null; Net.Stop(); Build();
+    }
+    void StartHostMatch()
+    {
+        if (!Net.StartHost()) { menuMsg = Net.status; return; }
+        if (menuCam != null) Destroy(menuCam.gameObject);
         menuCam = null; Build();
     }
     void MenuCamUpdate()
@@ -108,43 +122,8 @@ public class Game : MonoBehaviour
         float r = 45f; menuCam.transform.position = new Vector3(Mathf.Cos(menuT) * r, 9f, Mathf.Sin(menuT) * r);
         menuCam.transform.LookAt(new Vector3(0, 2f, 0));
     }
-    GUIStyle titleSt, btnSt, subSt;
-    void MenuGUI()
-    {
-        float W = Screen.width, H = Screen.height; var old = GUI.color;
-        int fs = Mathf.Max(20, Mathf.RoundToInt(H / 24f));
-        if (titleSt == null || btnSt.fontSize != fs)
-        {
-            titleSt = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(fs * 3f), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter }; titleSt.normal.textColor = Color.white;
-            subSt = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(fs * 0.85f), alignment = TextAnchor.MiddleCenter }; subSt.normal.textColor = new Color(1, 1, 1, 0.8f);
-            btnSt = new GUIStyle(GUI.skin.button) { fontSize = fs, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            btnSt.normal.textColor = Color.white; btnSt.hover.textColor = Color.white; btnSt.active.textColor = Color.white;
-        }
-        GUI.color = new Color(0, 0, 0, 0.45f); GUI.DrawTexture(new Rect(0, 0, W, H), Texture2D.whiteTexture);
-        GUI.color = new Color(0.85f, 0.18f, 0.18f, 0.95f); GUI.DrawTexture(new Rect(W * 0.5f - fs * 6.2f, H * 0.2f + fs * 3.2f, fs * 6.0f, fs * 0.18f), Texture2D.whiteTexture);
-        GUI.color = new Color(0.2f, 0.4f, 0.9f, 0.95f); GUI.DrawTexture(new Rect(W * 0.5f + fs * 0.2f, H * 0.2f + fs * 3.2f, fs * 6.0f, fs * 0.18f), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(0, H * 0.2f, W, fs * 3.2f), "WARZONE", titleSt);
-        GUI.Label(new Rect(0, H * 0.2f + fs * 3.5f, W, fs * 1.4f), "RED  vs  BLUE   -   Team Shooter", subSt);
-        float bw = Mathf.Min(W * 0.6f, fs * 16f), bh = fs * 2.3f, x = (W - bw) / 2f, y = H * 0.2f + fs * 5.6f;
-        GUI.backgroundColor = new Color(0.15f, 0.6f, 0.25f);
-        if (GUI.Button(new Rect(x, y, bw, bh * 1.2f), "PLAY", btnSt)) StartMatch();
-        GUI.backgroundColor = new Color(0.25f, 0.3f, 0.45f); y += bh * 1.35f;
-        if (GUI.Button(new Rect(x, y, bw, bh), "MAP:  " + MapNames[mapIdx] + "  >", btnSt)) { mapIdx = (mapIdx + 1) % MapNames.Length; PlayerPrefs.SetInt("map", mapIdx); BuildWorld(); }
-        y += bh * 1.15f;
-        if (GUI.Button(new Rect(x, y, bw, bh), "BOTS:  " + botCount + "  >", btnSt)) { int k = System.Array.IndexOf(BotOpts, botCount); botCount = BotOpts[(k + 1) % BotOpts.Length]; PlayerPrefs.SetInt("bots", botCount); }
-        y += bh * 1.2f;
-        if (GUI.Button(new Rect(x, y, bw, bh), "GRAPHICS:  " + (lowQ ? "SMOOTH (low)" : "HIGH") + "  >", btnSt)) { lowQ = !lowQ; PlayerPrefs.SetInt("lowq", lowQ ? 1 : 0); ApplyQuality(); }
-        GUI.backgroundColor = Color.white;
-        GUI.Label(new Rect(0, H - fs * 2.2f, W, fs * 1.4f), "Controls: touch (stick left, look right) or WASD + mouse   |   v" + Version, subSt);
-        if (updLink != "")
-        {
-            var r = new Rect(W / 2f - bw / 2f, H - fs * 4.6f, bw, fs * 2f); GUI.color = new Color(0.1f, 0.5f, 0.2f, 0.95f); GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white;
-            if (GUI.Button(r, updMsg + "  (tap)", btnSt)) Application.OpenURL(updLink);
-        }
-        GUI.color = old;
-    }
-    void AddBot(int t) { var go = new GameObject("Bot"); go.transform.position = SpawnPoint(t); var b = go.AddComponent<Bot>(); b.Init(t); all.Add(b); }
+    int botSeq;
+    void AddBot(int t) { var go = new GameObject("Bot"); go.transform.position = SpawnPoint(t); var b = go.AddComponent<Bot>(); b.Init(t); b.netId = 100 + botSeq++; all.Add(b); }
 
     public Vector3 SpawnPoint(int t)
     {
@@ -175,21 +154,46 @@ public class Game : MonoBehaviour
         foreach (var h in Physics.RaycastAll(o, dir.normalized, dist, worldMask)) if (!IsFighterHit(h)) return true;
         return false;
     }
-    // مؤثرات: وميض فوهة، خط مقذوف، شرارة اصطدام
-    void Fx(Vector3 pos, Vector3 scale, Color c, float life, Quaternion rot)
+    // مؤثرات: وميض فوهة، خط مقذوف، شرارة اصطدام، حطام وأظرف فارغة
+    GameObject Fx(Vector3 pos, Vector3 scale, Color c, float life, Quaternion rot)
     {
         var p = GameObject.CreatePrimitive(PrimitiveType.Cube); Destroy(p.GetComponent<Collider>());
-        p.transform.position = pos; p.transform.rotation = rot; p.transform.localScale = scale; Mat.Set(p, c); Destroy(p, life);
+        p.transform.position = pos; p.transform.rotation = rot; p.transform.localScale = scale; Mat.Set(p, c); Destroy(p, life); return p;
     }
-    void ShotFx(Vector3 o, Vector3 d, Vector3 end, bool hitFighter)
+    void Debris(Vector3 at, Color c, int n, float sp)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            var g = Fx(at, Vector3.one * Random.Range(0.03f, 0.07f), c * Random.Range(0.7f, 1.1f), 0.7f, Random.rotation);
+            var m = g.AddComponent<FxMove>(); m.vel = Random.onUnitSphere * sp + Vector3.up * sp * 0.6f; m.life = Random.Range(0.35f, 0.7f); m.spin = 300f;
+        }
+    }
+    public void Casing(Vector3 at, Vector3 right)
+    {
+        if (lowQ) return;
+        var g = Fx(at, new Vector3(0.025f, 0.025f, 0.07f), new Color(0.85f, 0.65f, 0.2f), 1.2f, Random.rotation);
+        var m = g.AddComponent<FxMove>(); m.vel = right * Random.Range(1.5f, 2.5f) + Vector3.up * Random.Range(1.5f, 2.5f); m.life = 1.2f; m.spin = 600f;
+    }
+    void ShotFx(Vector3 o, Vector3 d, Vector3 end, bool hitFighter, bool rich = false)
     {
         Fx(o + d * 0.9f, new Vector3(0.14f, 0.14f, 0.2f), new Color(1f, 0.85f, 0.4f), 0.04f, Quaternion.LookRotation(d));
         float len = Vector3.Distance(o + d, end); if (len > 1.5f) Fx((o + d + end) * 0.5f, new Vector3(0.025f, 0.025f, len), new Color(1f, 0.9f, 0.5f), 0.05f, Quaternion.LookRotation(d));
         Fx(end, hitFighter ? new Vector3(0.18f, 0.18f, 0.18f) : new Vector3(0.12f, 0.12f, 0.12f), hitFighter ? new Color(0.7f, 0.05f, 0.05f) : new Color(0.75f, 0.7f, 0.6f), 0.12f, Random.rotation);
+        if (rich && !lowQ) Debris(end, hitFighter ? new Color(0.6f, 0.05f, 0.05f) : new Color(0.65f, 0.6f, 0.5f), hitFighter ? 4 : 5, 2.2f);
+    }
+    // طلقة كيان آخر (تصلنا من المضيف عند العميل)
+    public void RemoteShotFx(int wid, Vector3 o, Vector3 end, bool hit)
+    {
+        if (player == null) return; Vector3 d = end - o; if (d.sqrMagnitude < 0.01f) return;
+        if ((player.transform.position - o).sqrMagnitude > 90f * 90f) return;
+        Snd.PlayShot(wid, o, 0.7f);
+        if ((player.transform.position - o).sqrMagnitude < 60f * 60f) ShotFx(o, d.normalized, end, hit);
     }
     float lastSnd;
     public void Shoot(Fighter shooter, Vector3 o, Vector3 d, float dmg, float range, int wid = 0)
     {
+        bool auth = Net.mode != Net.Mode.Client;
+        if (!auth) Net.SendShot(o, d, wid);
         if (Time.time - lastSnd > 0.02f || wid == 2) { lastSnd = Time.time; Snd.PlayShot(wid, o, shooter is Player ? 0.9f : 0.7f); }
         Debug.DrawRay(o, d * Mathf.Min(range, 40f), shooter is Player ? Color.yellow : Color.red, 0.1f);
         var hits = Physics.RaycastAll(o, d, range); System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
@@ -200,17 +204,19 @@ public class Game : MonoBehaviour
             Fighter f = h.collider.GetComponentInParent<Fighter>();
             var p = h.collider.GetComponent<HitProxy>(); if (p != null) f = p.owner;
             end = h.point;
-            if (f != null) { hitF = true; if (f.team != shooter.team) { f.TakeDamage(dmg, shooter); if (shooter is Player) { hitMark = 0.15f; Snd.PlayHit(o); } } }
+            if (f != null) { hitF = true; if (auth && f.team != shooter.team) { f.TakeDamage(dmg, shooter); if (shooter is Player) { hitMark = 0.15f; Snd.PlayHit(o); } else if (shooter is Puppet) Net.SendHit(shooter.netId); } }
             break;
         }
-        if (shooter is Player || (player != null && (player.transform.position - o).sqrMagnitude < 60f * 60f)) ShotFx(o, d, end, hitF);
+        if (auth) Net.AddShotEvent(shooter.netId, wid, o, end, hitF);
+        if (shooter is Player || (player != null && (player.transform.position - o).sqrMagnitude < 60f * 60f)) ShotFx(o, d, end, hitF, shooter is Player);
     }
 
     void Update()
     {
+        Net.Tick();
         if (player == null) { MenuCamUpdate(); return; }
         hitMark = Mathf.Max(0, hitMark - Time.deltaTime);
-        if (score[0] >= limit || score[1] >= limit) { msg = score[1] >= limit ? "فاز الفريق الأزرق" : "فاز الفريق الأحمر"; msgUntil = Time.time + 5; score[0] = score[1] = 0; Ads.RoundEnded(); foreach (var f in all) { f.kills = f.deaths = 0; } }
+        if (Net.mode != Net.Mode.Client && (score[0] >= limit || score[1] >= limit)) { Banner(score[1] >= limit ? "BLUE TEAM WINS" : "RED TEAM WINS"); Net.BroadcastMsg(msg); score[0] = score[1] = 0; Ads.RoundEnded(); foreach (var f in all) { f.kills = f.deaths = 0; } }
         HandleTouch();
     }
 
@@ -246,6 +252,39 @@ public class Game : MonoBehaviour
         player.touchFire = fire;
     }
 
+    // ---------- واجهات الشبكة ----------
+    string lastIp = ""; string menuMsg = "";
+    public void Banner(string t) { msg = t; msgUntil = Time.time + 5f; }
+    public int BalanceTeam() { int[] n = new int[2]; foreach (var f in all) if (f != null) n[f.team]++; return n[0] <= n[1] ? 0 : 1; }
+    public Puppet AddRemote(int id, int team, string name)
+    {
+        var go = new GameObject("Remote" + id); go.transform.position = SpawnPoint(team); var pu = go.AddComponent<Puppet>(); pu.Init(id, team, name); all.Add(pu); return pu;
+    }
+    public Puppet MakePuppet(int id, int team, string name, Vector3 pos)
+    {
+        var go = new GameObject("Puppet" + id); go.transform.position = pos; var pu = go.AddComponent<Puppet>(); pu.Init(id, team, name); all.Add(pu); return pu;
+    }
+    public void RemoveFighter(Fighter f) { if (f == null) return; all.Remove(f); Destroy(f.gameObject); }
+    public void OnJoined(int map, int team, Vector3 pos, int id)
+    {
+        mapIdx = map; if (menuCam != null) Destroy(menuCam.gameObject); menuCam = null;
+        foreach (var c in FindObjectsOfType<Camera>()) Destroy(c.gameObject);
+        BuildWorld();
+        var pg = new GameObject("Player"); pg.transform.position = pos; player = pg.AddComponent<Player>(); player.team = team; player.netId = id; player.netControlled = true; all.Add(player);
+        paused = false; menuScreen = 0; PlayerPrefs.SetString("lastip", lastIp);
+    }
+    public void NetLost(string why) { ShowMenu(); menuMsg = why; }
+    public void NetRespawn(Vector3 pos) { if (player != null && !player.Alive) player.NetRespawn(pos); }
+    public void HitConfirm() { hitMark = 0.15f; if (player != null) Snd.PlayHit(player.cam.transform.position); }
+    public void SyncSelf(float hpNow, int k, int d)
+    {
+        if (player == null) return;
+        if (player.Alive && hpNow > 0f) { if (hpNow < player.hp - 0.1f) { player.lastHit = Time.time; Snd.PlayHurt(player.transform.position); } player.hp = hpNow; }
+        else if (player.Alive && hpNow <= 0f) { player.hp = 0f; player.KillNet(); Ads.PlayerDied(); }
+        else if (!player.Alive && hpNow > 0f && Time.time > player.RespawnAt + 1.5f) player.NetRespawn(SpawnPoint(player.team));
+        player.kills = k; player.deaths = d;
+    }
+
     GUIStyle st, sm;
     void OnGUI()
     {
@@ -279,6 +318,7 @@ public class Game : MonoBehaviour
         { float pb = fs * 2.2f; if (GUI.Button(new Rect(Screen.width / 2f - pb / 2f, 8, pb, pb), "II", sm)) { ShowMenu(); return; } }
         if (Time.time < msgUntil) GUI.Label(new Rect(cx - 200, 12 + lh, 500, lh), msg, st);
         GUI.Label(new Rect(Screen.width - 120, Screen.height - lh, 110, lh), "v" + Version, sm);
+        if (Net.mode != Net.Mode.Off) GUI.Label(new Rect(20, 12 + lh, 400, lh), "LAN  " + (Net.mode == Net.Mode.Host ? Net.PlayerCount + " players" : "client"), sm);
         if (updLink != "")
         {
             var r = UpdRect(); GUI.color = new Color(0.1f, 0.5f, 0.2f, 0.9f); GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = old;

@@ -7,6 +7,7 @@ public abstract class Fighter : MonoBehaviour
     public float hp = 100f;
     public int kills, deaths;
     public string label = "?";
+    public int netId = -1;    // معرّف الشبكة (0 المضيف، 1.. لاعبون، 100+ بوتات)
     public bool Alive => hp > 0f;
 
     public void TakeDamage(float d, Fighter src)

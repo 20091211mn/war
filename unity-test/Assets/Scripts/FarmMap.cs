@@ -225,8 +225,6 @@ public static class FarmMap
         Color hedge = new Color(0.16f, 0.34f, 0.12f);
         B(new Vector3(0, 1.2f, 82), new Vector3(168, 2.4f, 1.6f), Tint(hedge, .1f)); B(new Vector3(0, 1.2f, -82), new Vector3(168, 2.4f, 1.6f), Tint(hedge, .1f));
         B(new Vector3(82, 1.2f, 0), new Vector3(1.6f, 2.4f, 168), Tint(hedge, .1f)); B(new Vector3(-82, 1.2f, 0), new Vector3(1.6f, 2.4f, 168), Tint(hedge, .1f));
-        // سحب
-        for (int i = 0; i < 16; i++) D(sphM, new Vector3(R(-150, 150), R(85, 120), R(-150, 150)), new Vector3(R(25, 50), R(6, 10), R(15, 30)), new Color(0.97f, 0.97f, 1f));
 
         Flush(); return gr;
     }

@@ -9,25 +9,10 @@ public class Bot : Fighter
 
     void Awake() { cc = GetComponent<CharacterController>(); cc.height = 1.8f; cc.radius = 0.35f; cc.center = new Vector3(0, 0.9f, 0); }
     Transform legL, legR; float walkT; int burst, wid; float skill = 1f, deathT = -10f, reactUntil, retreatUntil; Collider hitCol; Fighter lastTarget;
-    Transform Part(PrimitiveType pt, Vector3 pos, Vector3 scale, Color c)
-    {
-        var p = GameObject.CreatePrimitive(pt); Destroy(p.GetComponent<Collider>());
-        p.transform.SetParent(transform); p.transform.localPosition = pos; p.transform.localScale = scale; Mat.Set(p, c); return p.transform;
-    }
     public void Init(int t)
     {
         team = t; label = (t == 0 ? "RED" : "BLUE") + Random.Range(1, 99);
-        // مجسّم جندي من أجزاء: ساقان وجذع ورأس وخوذة وذراعان وبندقية (التصادم كبسولة واحدة)
-        Color uni = t == 0 ? new Color(0.62f, 0.16f, 0.14f) : new Color(0.16f, 0.30f, 0.62f), vest = uni * 0.7f, pants = new Color(0.2f, 0.22f, 0.18f), skin = new Color(0.86f, 0.68f, 0.54f), dark = new Color(0.1f, 0.1f, 0.12f);
-        legL = Part(PrimitiveType.Cube, new Vector3(-0.13f, 0.42f, 0), new Vector3(0.2f, 0.84f, 0.24f), pants);
-        legR = Part(PrimitiveType.Cube, new Vector3(0.13f, 0.42f, 0), new Vector3(0.2f, 0.84f, 0.24f), pants);
-        Part(PrimitiveType.Cube, new Vector3(0, 1.17f, 0), new Vector3(0.52f, 0.62f, 0.30f), uni);
-        Part(PrimitiveType.Cube, new Vector3(0, 1.2f, 0.02f), new Vector3(0.56f, 0.4f, 0.34f), vest);
-        Part(PrimitiveType.Sphere, new Vector3(0, 1.62f, 0), new Vector3(0.24f, 0.26f, 0.25f), skin);
-        Part(PrimitiveType.Sphere, new Vector3(0, 1.68f, 0), new Vector3(0.29f, 0.2f, 0.3f), uni * 0.6f);
-        Part(PrimitiveType.Cube, new Vector3(-0.34f, 1.18f, 0.12f), new Vector3(0.13f, 0.5f, 0.14f), uni);
-        Part(PrimitiveType.Cube, new Vector3(0.30f, 1.2f, 0.22f), new Vector3(0.13f, 0.14f, 0.5f), uni);
-        Part(PrimitiveType.Cube, new Vector3(0.12f, 1.18f, 0.5f), new Vector3(0.06f, 0.1f, 0.7f), dark);
+        SoldierModel.Build(transform, t, out legL, out legR);
         var hb = new GameObject("BotBody"); hb.transform.SetParent(transform); hb.transform.localPosition = new Vector3(0, 0.95f, 0);
         var hit = hb.AddComponent<CapsuleCollider>(); hit.height = 1.95f; hit.radius = 0.42f; hb.AddComponent<HitProxy>().owner = this; hitCol = hit; skill = Random.Range(0.65f, 1.25f); wid = Random.Range(0, 3);
         rs = GetComponentsInChildren<Renderer>();
@@ -76,9 +61,9 @@ public class Bot : Fighter
         }
         if (move.sqrMagnitude > 0.01f && legL != null)
         {
-            walkT += Time.deltaTime * 9f; float s = Mathf.Sin(walkT) * 0.16f;
-            legL.localPosition = new Vector3(-0.13f, 0.42f, s); legR.localPosition = new Vector3(0.13f, 0.42f, -s);
+            walkT += Time.deltaTime * 9f; SoldierModel.Walk(legL, legR, walkT, 32f, true);
         }
+        else SoldierModel.Walk(legL, legR, walkT, 0f, false);
         vy = cc.isGrounded ? -1f : vy - 20f * Time.deltaTime;
         cc.Move((move.normalized * (Time.time < retreatUntil ? 5f : 4.2f) + Vector3.up * vy) * Time.deltaTime);
     }
