@@ -14,7 +14,13 @@ public static class Snd
     }
     static float Click(float t, float at, float freq, float decay) { float x = t - at; if (x < 0f) return 0f; return Mathf.Sin(6.2832f * freq * x) * Mathf.Exp(-x * decay); }
 
+    static AudioClip Ld(string n) { try { return Resources.Load<AudioClip>("Sfx/" + n); } catch { return null; } }
     static AudioClip Shot(int w)
+    {
+        if (shot[w] == null) { var c = Ld(new[] { "shot_rifle", "shot_smg", "shot_shotgun" }[w]); if (c != null) shot[w] = c; }
+        return Shot0(w);
+    }
+    static AudioClip Shot0(int w)
     {
         if (shot[w] != null) return shot[w];
         var rnd = new System.Random(7 + w); float lp = 0f;
@@ -27,7 +33,8 @@ public static class Snd
         });
         return shot[w];
     }
-    static AudioClip Reload()
+    static AudioClip Reload() { if (reload == null) reload = Ld("reload"); return Reload0(); }
+    static AudioClip Reload0()
     {
         if (reload != null) return reload; var rnd = new System.Random(3);
         reload = Make("reload", 1.5f, (t, u) =>
@@ -40,9 +47,9 @@ public static class Snd
         });
         return reload;
     }
-    static AudioClip Hit() { if (hit == null) hit = Make("hit", 0.07f, (t, u) => Mathf.Sin(6.2832f * 1700f * t) * Mathf.Exp(-t * 70f) * 0.6f); return hit; }
+    static AudioClip Hit() { if (hit == null) hit = Ld("impact"); if (hit == null) hit = Make("hit", 0.07f, (t, u) => Mathf.Sin(6.2832f * 1700f * t) * Mathf.Exp(-t * 70f) * 0.6f); return hit; }
     static AudioClip Dry() { if (dry == null) dry = Make("dry", 0.06f, (t, u) => (Click(t, 0f, 1500f, 120f) + Click(t, 0.012f, 600f, 90f)) * 0.6f); return dry; }
-    static AudioClip Step() { if (step == null) { var rnd = new System.Random(11); float lp = 0; step = Make("step", 0.14f, (t, u) => { lp += ((float)(rnd.NextDouble() * 2 - 1) - lp) * 0.12f; return lp * Mathf.Exp(-t * 28f) * 1.4f; }); } return step; }
+    static AudioClip Step() { if (step == null) step = Ld("step"); if (step == null) { var rnd = new System.Random(11); float lp = 0; step = Make("step", 0.14f, (t, u) => { lp += ((float)(rnd.NextDouble() * 2 - 1) - lp) * 0.12f; return lp * Mathf.Exp(-t * 28f) * 1.4f; }); } return step; }
     static AudioClip Hurt() { if (hurt == null) hurt = Make("hurt", 0.25f, (t, u) => Mathf.Sin(6.2832f * (160f - 80f * u) * t) * Mathf.Exp(-t * 12f) * 0.7f); return hurt; }
 
     static AudioSource amb;

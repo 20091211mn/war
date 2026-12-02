@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 // يبني العالم كله بالكود: أرض ومبانٍ وبوتات واجهة HUD (OnGUI) وأزرار لمس
 public partial class Game : MonoBehaviour
 {
-    public const string Version = "1.1.0";
+    public const string Version = "1.1.1";
     const string UpdateUrl = "https://raw.githubusercontent.com/20091211mn/war/main/unity-test/version.json";
     public static Game I; Light sun; public Color skyCol = new Color(0.55f, 0.72f, 0.92f);
     string updMsg = "", updLink = "";
