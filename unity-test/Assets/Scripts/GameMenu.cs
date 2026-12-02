@@ -133,7 +133,7 @@ public partial class Game
         if (updLink != "")
         {
             var r = new Rect(lx, H - u * 5.2f, Mathf.Min(W * 0.4f, u * 18f), u * 2.2f);
-            if (Btn(r, updMsg + "  (tap)", new Color(0.1f, 0.5f, 0.2f))) Application.OpenURL(updLink);
+            if (Btn(r, UpdLabel, new Color(0.1f, 0.5f, 0.2f))) UpdTap();
         }
         GUI.color = oldC;
     }

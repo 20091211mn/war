@@ -6,9 +6,10 @@ using UnityEngine.Networking;
 // يبني العالم كله بالكود: أرض ومبانٍ وبوتات واجهة HUD (OnGUI) وأزرار لمس
 public partial class Game : MonoBehaviour
 {
-    public const string Version = "1.1.1";
+    public const string Version = "1.1.2";
     const string UpdateUrl = "https://raw.githubusercontent.com/20091211mn/war/main/unity-test/version.json";
     public static Game I; Light sun; public Color skyCol = new Color(0.55f, 0.72f, 0.92f);
+    const string ApkDefault = "https://github.com/20091211mn/war/releases/download/unity-latest/Warzone.apk";
     string updMsg = "", updLink = "";
     List<KeyValuePair<string, float>> feed = new List<KeyValuePair<string, float>>();
     public int[] score = new int[2]; public int limit = 30;
@@ -41,7 +42,7 @@ public partial class Game : MonoBehaviour
     public void Feed(string t, bool local = false) { feed.Add(new KeyValuePair<string, float>(t, Time.time + 5f)); if (feed.Count > 5) feed.RemoveAt(0); if (!local) Net.BroadcastFeed(t); }
 
     // تحديث: يقرأ version.json من GitHub؛ إن كان الإصدار أحدث يظهر شريط تحديث يفتح رابط التنزيل
-    [System.Serializable] class VInfo { public string version; public string url; public string notes; }
+    [System.Serializable] class VInfo { public string version; public string url; public string notes; public string apk; }
     IEnumerator CheckUpdate()
     {
         yield return new WaitForSeconds(2f);
@@ -51,7 +52,7 @@ public partial class Game : MonoBehaviour
             if (rq.result != UnityWebRequest.Result.Success) yield break;
             VInfo v = null; try { v = JsonUtility.FromJson<VInfo>(rq.downloadHandler.text); } catch { }
             if (v == null || string.IsNullOrEmpty(v.version) || !IsNewer(v.version, Version)) yield break;
-            updMsg = "Update " + v.version + (string.IsNullOrEmpty(v.notes) ? "" : ": " + v.notes); updLink = v.url;
+            updMsg = "Update " + v.version + (string.IsNullOrEmpty(v.notes) ? "" : ": " + v.notes); updLink = v.url; updApk = string.IsNullOrEmpty(v.apk) ? ApkDefault : v.apk;
         }
     }
     static bool IsNewer(string a, string b)
@@ -236,7 +237,7 @@ public partial class Game : MonoBehaviour
             Vector2 p = new Vector2(t.position.x, Screen.height - t.position.y);
             if (t.phase == TouchPhase.Began)
             {
-                if (updLink != "" && UpdRect().Contains(p)) { Application.OpenURL(updLink); continue; }
+                if (updLink != "" && UpdRect().Contains(p)) { UpdTap(); continue; }
                 if (PauseRect().Contains(p)) continue;
                 if (SwitchRect().Contains(p)) { player.NextWeapon(); continue; }
                 if (AimRect().Contains(p)) { player.ToggleAim(); continue; }
@@ -322,8 +323,8 @@ public partial class Game : MonoBehaviour
         if (updLink != "")
         {
             var r = UpdRect(); GUI.color = new Color(0.1f, 0.5f, 0.2f, 0.9f); GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = old;
-            GUI.Label(new Rect(r.x + 12, r.y + 10, r.width - 24, r.height - 20), updMsg + "  (tap)", sm);
-            if (!Application.isMobilePlatform && Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition)) Application.OpenURL(updLink);
+            GUI.Label(new Rect(r.x + 12, r.y + 10, r.width - 24, r.height - 20), UpdLabel, sm);
+            if (!Application.isMobilePlatform && Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition)) UpdTap();
         }
         if (Application.isMobilePlatform)
         {

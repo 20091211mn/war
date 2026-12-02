@@ -1,6 +1,8 @@
 name: Unity Android (تجريبي)
 # يتطلب أسرار: UNITY_EMAIL و UNITY_PASSWORD (حساب Unity مخصص بلا تحقق بخطوتين).
 # يفعّل الرخصة الشخصية عبر Unity.Licensing.Client (غير موثّق رسمياً وقد يتغيّر) ثم يبني APK ويعيد الرخصة.
+permissions:
+  contents: write
 on:
   workflow_dispatch:
   push:
@@ -35,6 +37,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: Warzone-Unity-apk, path: unity-test/build }
+      - name: نشر APK في Release (للتحديث داخل اللعبة)
+        if: success()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          APK=$(find unity-test/build -name '*.apk' | head -1); [ -n "$APK" ] || exit 0
+          cp "$APK" Warzone.apk
+          gh release view unity-latest >/dev/null 2>&1 || gh release create unity-latest --title "Unity latest" --notes "auto" --repo "$GITHUB_REPOSITORY"
+          gh release upload unity-latest Warzone.apk --clobber --repo "$GITHUB_REPOSITORY"
       - name: إعادة الرخصة
         if: always()
         run: |
