@@ -245,6 +245,9 @@ static const TrE TR_TAB[]={
 {"توفير البطارية (30 إطار)","Battery saver (30 FPS)","Ahorro de batería (30 FPS)"},
 {"انقطع الاتصال… إعادة المحاولة","Connection lost… retrying","Conexión perdida… reintentando"},
 {"التحديث التلقائي","Auto update","Actualización automática"},
+{"سجل الإعلانات","Ads log","Registro de anuncios"},
+{"اختبار إعلان","Test ad","Probar anuncio"},
+{"مسح السجل","Clear log","Borrar registro"},
 {"مفعّل","On","Activado"},
 {"متوقف","Off","Desactivado"},
 {"رقم الإصدار","Version","Versión"},
@@ -268,4 +271,4 @@ static const TrE TR_TAB[]={
 {"Español","Español","Español"},
 {"تم حفظ الإعدادات","Settings saved","Ajustes guardados"},
 };
-static const int TR_N=265;
+static const int TR_N=268;

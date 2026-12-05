@@ -459,6 +459,7 @@ func _build_settings_screen() -> VBoxContainer:
 	_slider(g, "مستوى الصوت", 0.0, 100.0, 5.0, func(): return Settings.volume * 100.0, func(v): Settings.volume = v / 100.0; Settings.save(), "%.0f%%")
 	_toggle(g, "التحديث التلقائي", func(): return Settings.auto_update, func(b): Settings.auto_update = b)
 	_update_row(g)
+	_ads_log_row(g)
 	# ---- الرسوميات ----
 	var r: VBoxContainer = _set_pages[1]
 	_seg(r, "الجودة", func(): return Settings.QUALS.map(func(x): return Settings.t(x)), func(): return Settings.quality, func(i): Settings.quality = i; Settings.save(), 16)
@@ -481,6 +482,25 @@ func _build_settings_screen() -> VBoxContainer:
 	var eb := Button.new(); eb.custom_minimum_size = Vector2(0, 56); eb.add_theme_font_size_override("font_size", 22); UiTheme.style_ghost(eb); UiTheme.juicy(eb); eb.text = Settings.t("تعديل مواضع وحجم الأزرار")
 	eb.pressed.connect(start_layout_edit); c.add_child(eb); _edit_btn = eb
 	return st
+
+func _ads_log_row(vb: Control) -> void:
+	var box := VBoxContainer.new(); box.add_theme_constant_override("separation", 8); vb.add_child(box)
+	var head := Label.new(); head.add_theme_font_size_override("font_size", 22); box.add_child(head)
+	var log := Label.new(); log.add_theme_font_size_override("font_size", 15); log.add_theme_color_override("font_color", UiTheme.MUTED)
+	log.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY; log.size_flags_horizontal = Control.SIZE_EXPAND_FILL; box.add_child(log)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); box.add_child(row)
+	var bt := Button.new(); bt.custom_minimum_size = Vector2(0, 56); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.add_theme_font_size_override("font_size", 20); UiTheme.style_ghost(bt); UiTheme.juicy(bt); bt.text = Settings.t("اختبار إعلان"); row.add_child(bt)
+	var bc := Button.new(); bc.custom_minimum_size = Vector2(0, 56); bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bc.add_theme_font_size_override("font_size", 20); UiTheme.style_ghost(bc); UiTheme.juicy(bc); bc.text = Settings.t("مسح السجل"); row.add_child(bc)
+	bt.pressed.connect(func(): Ads.test_interstitial())
+	bc.pressed.connect(func(): Ads.clear_log())
+	var paint := func():
+		head.text = "%s: %s" % [Settings.t("سجل الإعلانات"), Ads.summary()]
+		var tail: Array = Ads.lines.slice(maxi(0, Ads.lines.size() - 14))
+		tail.reverse()
+		log.text = "\n".join(tail)
+	Ads.log_changed.connect(paint)
+	box.tree_exiting.connect(func(): Ads.log_changed.disconnect(paint))
+	paint.call()
 
 func _update_row(vb: Control) -> void:
 	var box := VBoxContainer.new(); box.add_theme_constant_override("separation", 8); vb.add_child(box)

@@ -10,12 +10,14 @@ import org.godotengine.godot.plugin.UsedByGodot;
 import com.startapp.sdk.adsbase.Ad;
 import com.startapp.sdk.adsbase.StartAppAd;
 import com.startapp.sdk.adsbase.StartAppSDK;
+import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
+import com.startapp.sdk.adsbase.adlisteners.NotDisplayedReason;
 import com.startapp.sdk.adsbase.adlisteners.VideoListener;
 
-// إضافة Godot 4 (Android plugin v2) تغلّف Start.io: إعلان بيني + إعلان بمكافأة
+// إضافة Godot 4 (Android plugin v2) تغلّف Start.io: إعلان بيني + إعلان بمكافأة + سجل أحداث (ad_event)
 public class StartioPlugin extends GodotPlugin {
-    private StartAppAd rewarded;
+    private StartAppAd rewarded, inter;
     private volatile boolean rewardedReady = false;
     private boolean inited = false;
 
@@ -28,38 +30,56 @@ public class StartioPlugin extends GodotPlugin {
         s.add(new SignalInfo("rewarded_completed"));
         s.add(new SignalInfo("rewarded_loaded"));
         s.add(new SignalInfo("rewarded_failed"));
+        s.add(new SignalInfo("ad_event", String.class));
         return s;
     }
 
+    private void ev(String m) { try { emitSignal("ad_event", m); } catch (Throwable t) { } }
+
     @UsedByGodot public void init(final String appId) {
         final Activity a = getActivity();
-        if (a == null) return;
+        if (a == null) { ev("init: no activity"); return; }
         a.runOnUiThread(() -> {
-            try { StartAppSDK.init(a, appId, false); inited = true; } catch (Throwable t) { }
+            try { StartAppSDK.init(a, appId, false); inited = true; ev("init OK (app " + appId + ")"); }
+            catch (Throwable t) { ev("init ERROR: " + t); }
         });
     }
 
     @UsedByGodot public void show_interstitial() {
         final Activity a = getActivity();
-        if (a == null || !inited) return;
-        a.runOnUiThread(() -> { try { StartAppAd.showAd(a); } catch (Throwable t) { } });
+        if (a == null) { ev("interstitial: no activity"); return; }
+        if (!inited) { ev("interstitial: SDK not initialised"); return; }
+        a.runOnUiThread(() -> {
+            try {
+                inter = new StartAppAd(a);
+                ev("interstitial: requested");
+                boolean ok = inter.showAd(new AdDisplayListener() {
+                    @Override public void adHidden(Ad ad) { ev("interstitial: closed"); }
+                    @Override public void adDisplayed(Ad ad) { ev("interstitial: SHOWN"); }
+                    @Override public void adClicked(Ad ad) { ev("interstitial: clicked"); }
+                    @Override public void adNotDisplayed(Ad ad) { ev("interstitial: NOT displayed (" + ad.getNotDisplayedReason() + ")"); }
+                });
+                if (!ok) ev("interstitial: not ready yet (no ad loaded)");
+            } catch (Throwable t) { ev("interstitial ERROR: " + t); }
+        });
     }
 
     @UsedByGodot public void load_rewarded() {
         final Activity a = getActivity();
-        if (a == null || !inited) return;
+        if (a == null || !inited) { ev("rewarded load: SDK not ready"); return; }
         rewardedReady = false;
         a.runOnUiThread(() -> {
             try {
                 rewarded = new StartAppAd(a);
                 rewarded.setVideoListener(new VideoListener() {
-                    @Override public void onVideoCompleted() { emitSignal("rewarded_completed"); }
+                    @Override public void onVideoCompleted() { ev("rewarded: completed -> reward"); emitSignal("rewarded_completed"); }
                 });
+                ev("rewarded: loading");
                 rewarded.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
-                    @Override public void onReceiveAd(Ad ad) { rewardedReady = true; emitSignal("rewarded_loaded"); }
-                    @Override public void onFailedToReceiveAd(Ad ad) { rewardedReady = false; emitSignal("rewarded_failed"); }
+                    @Override public void onReceiveAd(Ad ad) { rewardedReady = true; ev("rewarded: LOADED"); emitSignal("rewarded_loaded"); }
+                    @Override public void onFailedToReceiveAd(Ad ad) { rewardedReady = false; ev("rewarded: load FAILED (" + ad.getErrorMessage() + ")"); emitSignal("rewarded_failed"); }
                 });
-            } catch (Throwable t) { emitSignal("rewarded_failed"); }
+            } catch (Throwable t) { ev("rewarded ERROR: " + t); emitSignal("rewarded_failed"); }
         });
     }
 
@@ -67,8 +87,8 @@ public class StartioPlugin extends GodotPlugin {
 
     @UsedByGodot public void show_rewarded() {
         final Activity a = getActivity();
-        if (a == null || rewarded == null || !rewardedReady) return;
+        if (a == null || rewarded == null || !rewardedReady) { ev("rewarded show: not ready"); return; }
         rewardedReady = false;
-        a.runOnUiThread(() -> { try { rewarded.showAd(); } catch (Throwable t) { } });
+        a.runOnUiThread(() -> { try { boolean ok = rewarded.showAd(); ev("rewarded: show -> " + ok); } catch (Throwable t) { ev("rewarded ERROR: " + t); } });
     }
 }
