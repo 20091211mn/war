@@ -38,29 +38,60 @@ public final class Bridge {
 
     public static String status() { return "inited=" + inited + " rewardedReady=" + rewardedReady; }
 
+    private static volatile boolean interReady = false, interLoading = false, pendingShow = false;
+
     public static void initSdk(final Activity a, final String appId) {
         if (a == null) { events.add("init: no activity"); return; }
         a.runOnUiThread(() -> {
-            try { StartAppSDK.init(a, appId, false); inited = true; ev(a, "init OK (app " + appId + ")"); }
-            catch (Throwable t) { ev(a, "init ERROR: " + t); }
+            try {
+                StartAppSDK.init(a, appId, false); inited = true; ev(a, "init OK (app " + appId + ")");
+                preloadInter(a);
+            } catch (Throwable t) { ev(a, "init ERROR: " + t); }
         });
     }
 
-    public static void showInterstitial(final Activity a) {
+    // تحميل مسبق للإعلان البيني (يلزم قبل العرض، وإلا AD_NOT_READY)
+    private static void preloadInter(final Activity a) {
+        if (interLoading || interReady) return;
+        interLoading = true;
+        try {
+            inter = new StartAppAd(a);
+            ev(a, "interstitial: loading");
+            inter.loadAd(StartAppAd.AdMode.AUTOMATIC, new AdEventListener() {
+                @Override public void onReceiveAd(Ad ad) {
+                    interLoading = false; interReady = true; ev(a, "interstitial: LOADED");
+                    if (pendingShow) { pendingShow = false; displayInter(a); }
+                }
+                @Override public void onFailedToReceiveAd(Ad ad) {
+                    interLoading = false; pendingShow = false; ev(a, "interstitial: load FAILED (" + ad.getErrorMessage() + ")");
+                }
+            });
+        } catch (Throwable t) { interLoading = false; ev(a, "interstitial load ERROR: " + t); }
+    }
+
+    private static void displayInter(final Activity a) {
+        try {
+            interReady = false;
+            boolean ok = inter.showAd(new AdDisplayListener() {
+                @Override public void adHidden(Ad ad) { ev(a, "interstitial: closed"); preloadInter(a); }
+                @Override public void adDisplayed(Ad ad) { ev(a, "interstitial: SHOWN"); }
+                @Override public void adClicked(Ad ad) { ev(a, "interstitial: clicked"); }
+                @Override public void adNotDisplayed(Ad ad) { ev(a, "interstitial: NOT displayed (" + ad.getNotDisplayedReason() + ")"); preloadInter(a); }
+            });
+            if (!ok) { ev(a, "interstitial: showAd returned false"); preloadInter(a); }
+        } catch (Throwable t) { ev(a, "interstitial ERROR: " + t); }
+    }
+
+    // wait=true (زر الاختبار): إن لم يكن جاهزاً يُحمَّل ثم يُعرض فور وصوله
+    public static void showInterstitial(final Activity a, final boolean wait) {
         if (a == null) { events.add("interstitial: no activity"); return; }
         if (!inited) { ev(a, "interstitial: SDK not initialised"); return; }
         a.runOnUiThread(() -> {
-            try {
-                inter = new StartAppAd(a);
-                ev(a, "interstitial: requested");
-                boolean ok = inter.showAd(new AdDisplayListener() {
-                    @Override public void adHidden(Ad ad) { ev(a, "interstitial: closed"); }
-                    @Override public void adDisplayed(Ad ad) { ev(a, "interstitial: SHOWN"); }
-                    @Override public void adClicked(Ad ad) { ev(a, "interstitial: clicked"); }
-                    @Override public void adNotDisplayed(Ad ad) { ev(a, "interstitial: NOT displayed (" + ad.getNotDisplayedReason() + ")"); }
-                });
-                if (!ok) ev(a, "interstitial: not ready yet (no ad loaded)");
-            } catch (Throwable t) { ev(a, "interstitial ERROR: " + t); }
+            if (interReady) { ev(a, "interstitial: showing"); displayInter(a); }
+            else {
+                ev(a, wait ? "interstitial: not loaded yet, will show when loaded" : "interstitial: not loaded yet (skipped), loading for next time");
+                pendingShow = wait; preloadInter(a);
+            }
         });
     }
 

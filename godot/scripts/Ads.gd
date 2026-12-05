@@ -70,7 +70,7 @@ func _show_inter(force := false) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if not force and now - _last < MIN_GAP: _log("interstitial skipped: min gap (%ds left)" % int(MIN_GAP - (now - _last))); return
 	_last = now; n_requests += 1
-	_b.showInterstitial(_act)
+	_b.showInterstitial(_act, force)
 
 # إعلان بيني بعد كل 3 وفيات للاعب
 func player_died() -> void:
