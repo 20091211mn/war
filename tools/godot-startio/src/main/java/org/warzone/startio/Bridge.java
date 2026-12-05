@@ -44,7 +44,8 @@ public final class Bridge {
         if (a == null) { events.add("init: no activity"); return; }
         a.runOnUiThread(() -> {
             try {
-                StartAppSDK.init(a, appId, false); StartAppSDK.setTestAdsEnabled(test); inited = true; ev(a, "init OK (app " + appId + ", test=" + test + ")");
+                ev(a, "init start (test=" + test + ")");
+                StartAppSDK.init(a, appId, false); ev(a, "init() returned"); StartAppSDK.setTestAdsEnabled(test); inited = true; ev(a, "init OK (app " + appId + ", test=" + test + ")");
                 preloadInter(a);
             } catch (Throwable t) { ev(a, "init ERROR: " + t); }
         });
