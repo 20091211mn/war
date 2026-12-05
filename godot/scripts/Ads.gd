@@ -5,6 +5,14 @@ const APP_ID := "211166213"
 const MIN_GAP := 60.0
 const LOG := "user://ads.log"
 const TESTF := "user://ads_test"
+var _tap_t := -1000
+func _tap_ok() -> bool:
+	var n := Time.get_ticks_msec()
+	if n - _tap_t < 600: return false
+	_tap_t = n
+	return true
+func toggle_test_mode() -> void:
+	if _tap_ok(): set_test_mode(not test_mode())
 func test_mode() -> bool: return FileAccess.file_exists(TESTF)
 func set_test_mode(on: bool) -> void:
 	if on:
@@ -70,7 +78,8 @@ func summary() -> String:
 	if _b == null: return "OFF"
 	return "ON  |  req %d  shown %d  fail %d" % [n_requests, n_shown, n_failed]
 
-func test_interstitial() -> void: _show_inter(true)
+func test_interstitial() -> void:
+	if _tap_ok(): _show_inter(true)
 
 func _show_inter(force := false) -> void:
 	if _b == null: _log("interstitial skipped: ads off"); return

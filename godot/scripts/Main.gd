@@ -494,7 +494,7 @@ func _ads_log_row(vb: Control) -> void:
 	var btm := Button.new(); btm.custom_minimum_size = Vector2(0, 56); btm.add_theme_font_size_override("font_size", 20); UiTheme.style_ghost(btm); UiTheme.juicy(btm); box.add_child(btm)
 	var tm_txt := func(): btm.text = "%s: %s" % [Settings.t("إعلانات تجريبية"), Settings.t("تشغيل") if Ads.test_mode() else Settings.t("إيقاف")]
 	tm_txt.call()
-	btm.pressed.connect(func(): Ads.set_test_mode(not Ads.test_mode()); tm_txt.call())
+	btm.pressed.connect(func(): Ads.toggle_test_mode(); tm_txt.call())
 	bt.pressed.connect(func(): Ads.test_interstitial())
 	bc.pressed.connect(func(): Ads.clear_log())
 	var paint := func():
