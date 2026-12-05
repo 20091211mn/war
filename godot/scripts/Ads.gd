@@ -23,11 +23,23 @@ func _ready() -> void:
 	if OS.get_name() != "Android": _log("ads disabled: not Android"); return
 	if not Engine.has_singleton("StartioPlugin"): _log("ads disabled: plugin missing in this build"); return
 	_p = Engine.get_singleton("StartioPlugin")
-	_p.connect("rewarded_completed", func(): _log("reward granted"); rewarded_done.emit())
-	_p.connect("ad_event", _on_event)
+	_log("plugin found")
 	_p.init(APP_ID)
+	_log("init called; " + str(_p.status()))
+	set_process(true)
+
+var _poll := 0.0
+func _process(dt: float) -> void:
+	if _p == null: return
+	_poll += dt
+	if _poll < 0.4: return
+	_poll = 0.0
+	var s := str(_p.poll_events())
+	if s == "": return
+	for m in s.split("\n", false): _on_event(m)
 
 func _on_event(m: String) -> void:
+	if m.contains("completed -> reward"): rewarded_done.emit()
 	if m.contains("SHOWN"): n_shown += 1
 	if m.contains("FAILED") or m.contains("NOT displayed") or m.contains("ERROR"): n_failed += 1
 	_log(m)
@@ -56,6 +68,7 @@ func _show_inter(force := false) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if not force and now - _last < MIN_GAP: _log("interstitial skipped: min gap (%ds left)" % int(MIN_GAP - (now - _last))); return
 	_last = now; n_requests += 1
+	_log("interstitial: calling plugin (" + str(_p.status()) + ")")
 	_p.show_interstitial()
 
 # إعلان بيني بعد كل 3 وفيات للاعب

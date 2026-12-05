@@ -2,6 +2,7 @@ package org.warzone.startio;
 
 import android.app.Activity;
 import java.util.HashSet;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.Set;
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -19,7 +20,8 @@ import com.startapp.sdk.adsbase.adlisteners.VideoListener;
 public class StartioPlugin extends GodotPlugin {
     private StartAppAd rewarded, inter;
     private volatile boolean rewardedReady = false;
-    private boolean inited = false;
+    private volatile boolean inited = false;
+    private final ConcurrentLinkedQueue<String> events = new ConcurrentLinkedQueue<>();
 
     public StartioPlugin(Godot godot) { super(godot); }
 
@@ -34,7 +36,19 @@ public class StartioPlugin extends GodotPlugin {
         return s;
     }
 
-    private void ev(String m) { try { emitSignal("ad_event", m); } catch (Throwable t) { } }
+    // الأحداث تُخزَّن في قائمة ويسحبها GDScript دورياً (أضمن من الإشارات عبر الخيوط)
+    private void ev(String m) { events.add(m); }
+
+    @UsedByGodot public String poll_events() {
+        StringBuilder sb = new StringBuilder();
+        String m;
+        while ((m = events.poll()) != null) { if (sb.length() > 0) sb.append('\n'); sb.append(m); }
+        return sb.toString();
+    }
+
+    @UsedByGodot public String status() {
+        return "inited=" + inited + " activity=" + (getActivity() != null) + " rewardedReady=" + rewardedReady;
+    }
 
     @UsedByGodot public void init(final String appId) {
         final Activity a = getActivity();
@@ -72,7 +86,7 @@ public class StartioPlugin extends GodotPlugin {
             try {
                 rewarded = new StartAppAd(a);
                 rewarded.setVideoListener(new VideoListener() {
-                    @Override public void onVideoCompleted() { ev("rewarded: completed -> reward"); emitSignal("rewarded_completed"); }
+                    @Override public void onVideoCompleted() { ev("rewarded: completed -> reward"); }
                 });
                 ev("rewarded: loading");
                 rewarded.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
