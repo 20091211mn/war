@@ -29,6 +29,7 @@ jobs:
         run: |
           gradle --no-daemon assembleRelease 2>&1 | tail -40
           ls -la build/outputs/aar/
+          mkdir -p ../../godot/addons/startio/bin
           cp build/outputs/aar/startio-release.aar ../../godot/addons/startio/bin/startio-release.aar
       - name: Install Godot + export templates
         run: |
