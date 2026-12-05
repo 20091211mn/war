@@ -1272,7 +1272,7 @@ func on_kill(src: Fighter, victim: Fighter, head: bool) -> void:
 	victim.set_meta("streak", 0); victim.set_meta("multi", 0)
 	if false: pass
 	if lan.role == 1: lan.send_feed("%s  ✕  %s%s" % [kn, victim.fname, "  ★" if head else ""])
-	if victim == player: resp_t = 3.0
+	if victim == player: resp_t = 3.0; Ads.player_died()
 	else:
 		if victim is Bot and not air: (victim as Bot).play_death(src.global_position if src != null else victim.global_position)
 		get_tree().create_timer(2.2).timeout.connect(func(): if is_instance_valid(victim) and not victim.alive: victim.visible = false)
@@ -1293,6 +1293,7 @@ func _end_match() -> void:
 			if is_instance_valid(f) and player != null and f.kills > player.kills: won = false
 	else: won = score[my_t] >= score[1 - my_t]
 	var gain := (50 if won else 20); match_xp += gain; Settings.add_xp(gain); Settings.save()
+	Ads.match_ended()
 	state = "over"; overlay = false; pause_root.visible = true; _set_paused(true); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; hud.mouse_look = false; _release_inputs(); _refresh()
 	if ffa:
 		var top: Fighter = null
