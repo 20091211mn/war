@@ -1,75 +1,113 @@
 using System;
 using UnityEngine;
-using Unity.Services.LevelPlay;
 
-// إعلانات Unity LevelPlay (الحزمة com.unity.services.levelplay ).
-// تعمل على الجوال فقط؛ في المحرر وعلى الحاسوب كل الدوال بلا أثر.
+// إعلانات Start.io (SDK أندرويد عبر Maven) تُستدعى بالانعكاس JNI. تعمل على أندرويد فقط؛
+// أي فشل (صنف مفقود/لا إعلان) يُبتلع ولا يوقف اللعبة.
 public static class Ads
 {
-    // ضع القيم من لوحة LevelPlay (Unity Cloud). فارغ = الإعلانات متوقفة.
-    public const string AppKey = "29f92b3b5";
-    public const string InterstitialId = "oc9mqlyb2zdf2768";
-    public const string RewardedId = "8e5p6rtwhs6lcsv5";
-
+    public const string AppId = "211166213";
     public static string Status = "ADS: off";
-    static int deaths; static bool ready;
-    public static bool Enabled
-    {
-        get
-        {
-            return AppKey != "" && (Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer);
-        }
-    }
-    public static bool RewardedReady
-    {
-        get
-        {
-            return ready && rewarded != null && rewarded.IsAdReady();
-        }
-    }
+    static int deaths; static float lastShow = -999f; const float MinGap = 60f;
+    static Action onReward; static volatile bool rewardFlag, loadedFlag, failedFlag;
+    static bool ready;
 
-    static LevelPlayInterstitialAd inter; static LevelPlayRewardedAd rewarded; static Action onReward;
+    public static bool Enabled { get { return AppId != "" && Application.platform == RuntimePlatform.Android; } }
+    public static bool RewardedReady { get { return ready && loadedFlag; } }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+    const string P = "com.startapp.sdk.adsbase.";
+    static AndroidJavaObject act, rewardedAd;
+
+    static AndroidJavaObject Activity()
+    {
+        if (act == null) act = new AndroidJavaClass("com.unity3d.player.UnityPlayer").GetStatic<AndroidJavaObject>("currentActivity");
+        return act;
+    }
 
     public static void Init()
     {
-        if (!Enabled) { Status = "ADS: disabled (not mobile / no key)"; return; }
-        Status = "ADS: init...";
+        if (!Enabled) return;
         try
         {
-            LevelPlay.OnInitSuccess += _ =>
+            var a = Activity();
+            a.Call("runOnUiThread", new AndroidJavaRunnable(() =>
             {
-                ready = true; Status = "ADS: init OK";
-                if (InterstitialId != "") { inter = new LevelPlayInterstitialAd(InterstitialId); inter.OnAdClosed += _2 => inter.LoadAd(); inter.OnAdLoaded += _2 => Status = "ADS: interstitial loaded"; inter.OnAdLoadFailed += err => Status = "ADS: inter load failed: " + err; inter.LoadAd(); }
-                if (RewardedId != "")
+                try
                 {
-                    rewarded = new LevelPlayRewardedAd(RewardedId);
-                    rewarded.OnAdRewarded += (_2, _3) => { var a = onReward; onReward = null; if (a != null) a(); };
-                    rewarded.OnAdClosed += _2 => rewarded.LoadAd(); rewarded.OnAdLoaded += _2 => Status = "ADS: rewarded loaded"; rewarded.OnAdLoadFailed += err => Status = "ADS: rewarded load failed: " + err;
-                    rewarded.LoadAd();
+                    new AndroidJavaClass(P + "StartAppSDK").CallStatic("init", a, AppId, false);
+                    ready = true; Status = "ADS: init OK";
                 }
-            };
-            LevelPlay.OnInitFailed += e => { Status = "ADS: init FAILED: " + e; Debug.Log("LevelPlay init failed: " + e); };
-            LevelPlay.Init(AppKey);
+                catch (Exception e) { Status = "ADS: init error: " + e.Message; }
+            }));
         }
-        catch (Exception e) { Status = "ADS: init error: " + e.Message; Debug.Log("Ads init error: " + e.Message); }
+        catch (Exception e) { Status = "ADS: init error: " + e.Message; }
     }
 
-    // إعلان بيني بعد كل 3 وفيات للاعب (لا يزعج كثيراً)
-    public static void PlayerDied()
+    static void Ui(Action f)
     {
-        deaths++;
-        if (Enabled && ready && inter != null && deaths % 3 == 0 && inter.IsAdReady()) inter.ShowAd();
+        try { Activity().Call("runOnUiThread", new AndroidJavaRunnable(() => { try { f(); } catch (Exception e) { Status = "ADS: " + e.Message; } })); }
+        catch (Exception e) { Status = "ADS: " + e.Message; }
     }
 
-    // إعلان بيني عند نهاية كل جولة (عندما يصل فريق لحدّ القتلى)
-    public static void RoundEnded()
+    // إعلان بيني: يتجاهل إن لم يكن جاهزاً، ولا يتكرر أقل من دقيقة
+    static void ShowInter()
     {
-        if (Enabled && ready && inter != null && inter.IsAdReady()) inter.ShowAd();
+        if (!Enabled || !ready || Time.realtimeSinceStartup - lastShow < MinGap) return;
+        lastShow = Time.realtimeSinceStartup;
+        Ui(() => new AndroidJavaClass(P + "StartAppAd").CallStatic<bool>("showAd", Activity()));
     }
 
-    // إعلان بمكافأة: يُنفَّذ onDone فقط إذا أكمل اللاعب المشاهدة
+    class Cb : AndroidJavaProxy
+    {
+        public Cb(string iface) : base(iface) { }
+        public void onReceiveAd(AndroidJavaObject ad) { loadedFlag = true; failedFlag = false; Status = "ADS: rewarded loaded"; }
+        public void onFailedToReceiveAd(AndroidJavaObject ad) { failedFlag = true; Status = "ADS: rewarded load failed"; }
+        public void onVideoCompleted() { rewardFlag = true; }
+    }
+
+    static AndroidJavaProxy Proxy(params string[] names)
+    {
+        foreach (var n in names) { try { return new Cb(n); } catch { } }
+        return null;
+    }
+
+    static void LoadRewarded()
+    {
+        loadedFlag = false; failedFlag = false;
+        Ui(() =>
+        {
+            rewardedAd = new AndroidJavaObject(P + "StartAppAd", Activity());
+            var vl = Proxy(P + "VideoListener", P + "adlisteners.VideoListener");
+            if (vl != null) rewardedAd.Call("setVideoListener", vl);
+            var mode = new AndroidJavaClass(P + "StartAppAd$AdMode").GetStatic<AndroidJavaObject>("REWARDED_VIDEO");
+            var el = Proxy(P + "adlisteners.AdEventListener", P + "AdEventListener");
+            if (el != null) rewardedAd.Call<bool>("loadAd", mode, el); else rewardedAd.Call<bool>("loadAd", mode);
+        });
+    }
+
     public static void ShowRewarded(Action onDone)
     {
-        if (RewardedReady) { onReward = onDone; rewarded.ShowAd(); }
+        if (!Enabled || !ready) return;
+        if (!loadedFlag) { LoadRewarded(); return; }
+        onReward = onDone; loadedFlag = false; lastShow = Time.realtimeSinceStartup;
+        Ui(() => rewardedAd.Call<bool>("showAd"));
     }
+
+    // تُستدعى كل إطار من اللعبة: تنفّذ المكافأة على خيط Unity وتجهّز التالي
+    public static void Tick()
+    {
+        if (rewardFlag) { rewardFlag = false; var a = onReward; onReward = null; if (a != null) a(); LoadRewarded(); }
+        if (ready && rewardedAd == null && !failedFlag) LoadRewarded();
+    }
+#else
+    public static void Init() { Status = "ADS: disabled (not Android)"; }
+    static void ShowInter() { }
+    public static void ShowRewarded(Action onDone) { }
+    public static void Tick() { }
+#endif
+
+    // إعلان بيني بعد كل 3 وفيات للاعب
+    public static void PlayerDied() { deaths++; if (deaths % 3 == 0) ShowInter(); }
+    // إعلان بيني عند نهاية الجولة
+    public static void RoundEnded() { ShowInter(); }
 }

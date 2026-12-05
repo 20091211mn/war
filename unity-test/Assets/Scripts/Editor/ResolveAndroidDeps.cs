@@ -5,7 +5,7 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-// يجبر أداة External Dependency Manager على حلّ مكتبات أندرويد الأصلية (LevelPlay) قبل كل بناء أندرويد،
+// يجبر أداة External Dependency Manager على حلّ مكتبات أندرويد الأصلية (Start.io وغيرها) قبل كل بناء أندرويد،
 // لأن الحلّ التلقائي لا يعمل داخل بناء Unity Cloud (وضع batch).
 public class ResolveAndroidDeps : IPreprocessBuildWithReport
 {

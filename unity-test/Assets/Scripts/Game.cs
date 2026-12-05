@@ -6,7 +6,7 @@ using UnityEngine.Networking;
 // يبني العالم كله بالكود: أرض ومبانٍ وبوتات واجهة HUD (OnGUI) وأزرار لمس
 public partial class Game : MonoBehaviour
 {
-    public const string Version = "1.1.3";
+    public const string Version = "1.2.0";
     const string UpdateUrl = "https://raw.githubusercontent.com/20091211mn/war/main/unity-test/version.json";
     public static Game I; Light sun; public Color skyCol = new Color(0.55f, 0.72f, 0.92f);
     const string ApkDefault = "https://github.com/20091211mn/war/releases/download/unity-latest/Warzone.apk";
@@ -214,7 +214,7 @@ public partial class Game : MonoBehaviour
 
     void Update()
     {
-        Net.Tick();
+        Net.Tick(); Ads.Tick();
         if (player == null) { MenuCamUpdate(); return; }
         hitMark = Mathf.Max(0, hitMark - Time.deltaTime);
         if (Net.mode != Net.Mode.Client && (score[0] >= limit || score[1] >= limit)) { Banner(score[1] >= limit ? "BLUE TEAM WINS" : "RED TEAM WINS"); Net.BroadcastMsg(msg); score[0] = score[1] = 0; Ads.RoundEnded(); foreach (var f in all) { f.kills = f.deaths = 0; } }
