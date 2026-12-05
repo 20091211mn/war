@@ -24,8 +24,10 @@ func _ready() -> void:
 	if not Engine.has_singleton("StartioPlugin"): _log("ads disabled: plugin missing in this build"); return
 	_p = Engine.get_singleton("StartioPlugin")
 	_log("plugin found")
+	_log("diag: has init=%s ping=%s poll=%s" % [_p.has_method("init"), _p.has_method("ping"), _p.has_method("poll_events")])
+	_log("diag: ping() -> " + str(_p.ping()) + " | rewarded_ready() -> " + str(_p.rewarded_ready()))
 	_p.init(APP_ID)
-	_log("init called; " + str(_p.status()))
+	_log("init called; status -> " + str(_p.status()))
 	set_process(true)
 
 var _poll := 0.0
@@ -34,9 +36,22 @@ func _process(dt: float) -> void:
 	_poll += dt
 	if _poll < 0.4: return
 	_poll = 0.0
-	var s := str(_p.poll_events())
-	if s == "": return
-	for m in s.split("\n", false): _on_event(m)
+	var r = _p.poll_events()
+	if r != null and str(r) != "":
+		for m in str(r).split("\n", false): _on_event(m)
+	_poll_file()
+
+# قراءة سجل Java من الملف (قناة احتياطية لا تعتمد على JNI)
+var _jlines := 0
+func _poll_file() -> void:
+	for path in ["/data/user/0/com.warzone.godot/files/startio_java.log", "/data/data/com.warzone.godot/files/startio_java.log"]:
+		if not FileAccess.file_exists(path): continue
+		var all := FileAccess.get_file_as_string(path).split("\n", false)
+		while _jlines < all.size():
+			var parts := all[_jlines].split("|", true, 1)
+			_jlines += 1
+			if parts.size() == 2: _on_event("J: " + parts[1])
+		return
 
 func _on_event(m: String) -> void:
 	if m.contains("completed -> reward"): rewarded_done.emit()

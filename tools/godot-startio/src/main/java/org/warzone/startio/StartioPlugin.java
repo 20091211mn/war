@@ -1,6 +1,8 @@
 package org.warzone.startio;
 
 import android.app.Activity;
+import java.io.File;
+import java.io.FileWriter;
 import java.util.HashSet;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.Set;
@@ -37,7 +39,20 @@ public class StartioPlugin extends GodotPlugin {
     }
 
     // الأحداث تُخزَّن في قائمة ويسحبها GDScript دورياً (أضمن من الإشارات عبر الخيوط)
-    private void ev(String m) { events.add(m); }
+    private void ev(String m) {
+        events.add(m);
+        try {   // نسخة في ملف داخل مجلد التطبيق: تقرؤه اللعبة حتى لو فشلت استدعاءات JNI
+            Activity a = getActivity();
+            if (a == null) return;
+            FileWriter w = new FileWriter(new File(a.getFilesDir(), "startio_java.log"), true);
+            w.write(System.currentTimeMillis() + "|" + m + "\n"); w.close();
+        } catch (Throwable t) { }
+    }
+
+    @Override public void onGodotSetupCompleted() { super.onGodotSetupCompleted(); ev("plugin: godot setup completed"); }
+    @Override public void onGodotMainLoopStarted() { super.onGodotMainLoopStarted(); ev("plugin: main loop started"); }
+
+    @UsedByGodot public int ping() { ev("ping called"); return 42; }
 
     @UsedByGodot public String poll_events() {
         StringBuilder sb = new StringBuilder();
