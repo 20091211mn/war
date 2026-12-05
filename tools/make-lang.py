@@ -261,6 +261,7 @@ E=[
 ("التحديث التلقائي","Auto update","Actualización automática"),
 ("سجل الإعلانات","Ads log","Registro de anuncios"),
 ("اختبار إعلان","Test ad","Probar anuncio"),
+("إعلانات تجريبية","Test ads","Anuncios de prueba"),
 ("مسح السجل","Clear log","Borrar registro"),
 ("مفعّل","On","Activado"),
 ("متوقف","Off","Desactivado"),

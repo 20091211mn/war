@@ -247,6 +247,7 @@ static const TrE TR_TAB[]={
 {"التحديث التلقائي","Auto update","Actualización automática"},
 {"سجل الإعلانات","Ads log","Registro de anuncios"},
 {"اختبار إعلان","Test ad","Probar anuncio"},
+{"إعلانات تجريبية","Test ads","Anuncios de prueba"},
 {"مسح السجل","Clear log","Borrar registro"},
 {"مفعّل","On","Activado"},
 {"متوقف","Off","Desactivado"},
@@ -271,4 +272,4 @@ static const TrE TR_TAB[]={
 {"Español","Español","Español"},
 {"تم حفظ الإعدادات","Settings saved","Ajustes guardados"},
 };
-static const int TR_N=268;
+static const int TR_N=269;

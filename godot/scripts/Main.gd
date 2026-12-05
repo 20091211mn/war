@@ -491,6 +491,10 @@ func _ads_log_row(vb: Control) -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); box.add_child(row)
 	var bt := Button.new(); bt.custom_minimum_size = Vector2(0, 56); bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bt.add_theme_font_size_override("font_size", 20); UiTheme.style_ghost(bt); UiTheme.juicy(bt); bt.text = Settings.t("اختبار إعلان"); row.add_child(bt)
 	var bc := Button.new(); bc.custom_minimum_size = Vector2(0, 56); bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bc.add_theme_font_size_override("font_size", 20); UiTheme.style_ghost(bc); UiTheme.juicy(bc); bc.text = Settings.t("مسح السجل"); row.add_child(bc)
+	var btm := Button.new(); btm.custom_minimum_size = Vector2(0, 56); btm.add_theme_font_size_override("font_size", 20); UiTheme.style_ghost(btm); UiTheme.juicy(btm); box.add_child(btm)
+	var tm_txt := func(): btm.text = "%s: %s" % [Settings.t("إعلانات تجريبية"), Settings.t("تشغيل") if Ads.test_mode() else Settings.t("إيقاف")]
+	tm_txt.call()
+	btm.pressed.connect(func(): Ads.set_test_mode(not Ads.test_mode()); tm_txt.call())
 	bt.pressed.connect(func(): Ads.test_interstitial())
 	bc.pressed.connect(func(): Ads.clear_log())
 	var paint := func():

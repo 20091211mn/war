@@ -4,6 +4,13 @@ extends Node
 const APP_ID := "211166213"
 const MIN_GAP := 60.0
 const LOG := "user://ads.log"
+const TESTF := "user://ads_test"
+func test_mode() -> bool: return FileAccess.file_exists(TESTF)
+func set_test_mode(on: bool) -> void:
+	if on:
+		var f := FileAccess.open(TESTF, FileAccess.WRITE); f.store_string("1")
+	elif FileAccess.file_exists(TESTF): DirAccess.remove_absolute(ProjectSettings.globalize_path(TESTF))
+	_log("test mode " + ("ON" if on else "OFF") + " (restart the game)")
 const MAX_LOG := 60
 var _b = null          # JavaClass لـ Bridge
 var _act = null        # Activity
@@ -27,7 +34,7 @@ func _ready() -> void:
 	_b = JavaClassWrapper.wrap("org.warzone.startio.Bridge")
 	if _b == null: _log("ads disabled: Bridge class missing in this build"); return
 	_log("bridge ok; ping -> " + str(_b.ping()))
-	_b.initSdk(_act, APP_ID)
+	_b.initSdk(_act, APP_ID, test_mode())
 	_log("init called; " + str(_b.status()))
 
 var _poll := 0.0

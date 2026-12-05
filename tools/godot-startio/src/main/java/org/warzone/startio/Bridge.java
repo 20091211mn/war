@@ -40,11 +40,11 @@ public final class Bridge {
 
     private static volatile boolean interReady = false, interLoading = false, pendingShow = false;
 
-    public static void initSdk(final Activity a, final String appId) {
+    public static void initSdk(final Activity a, final String appId, final boolean test) {
         if (a == null) { events.add("init: no activity"); return; }
         a.runOnUiThread(() -> {
             try {
-                StartAppSDK.init(a, appId, false); inited = true; ev(a, "init OK (app " + appId + ")");
+                StartAppSDK.init(a, appId, false); StartAppSDK.setTestAdsEnabled(test); inited = true; ev(a, "init OK (app " + appId + ", test=" + test + ")");
                 preloadInter(a);
             } catch (Throwable t) { ev(a, "init ERROR: " + t); }
         });
