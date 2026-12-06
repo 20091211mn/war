@@ -10,6 +10,11 @@ import com.startapp.sdk.adsbase.StartAppSDK;
 import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
 import com.startapp.sdk.adsbase.adlisteners.VideoListener;
+import com.startapp.sdk.ads.banner.Banner;
+import com.startapp.sdk.ads.banner.BannerListener;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
 
 // جسر ثابت (static) يُستدعى من GDScript عبر JavaClassWrapper (بدون تسجيل GodotPlugin).
 public final class Bridge {
@@ -120,5 +125,32 @@ public final class Bridge {
         if (a == null || rewarded == null || !rewardedReady) { events.add("rewarded show: not ready"); return; }
         rewardedReady = false;
         a.runOnUiThread(() -> { try { boolean ok = rewarded.showAd(); ev(a, "rewarded: show -> " + ok); } catch (Throwable t) { ev(a, "rewarded ERROR: " + t); } });
+    }
+
+    // ---- بانر سفلي (يُضاف فوق واجهة اللعبة) ----
+    private static Banner banner;
+    public static void showBanner(final Activity a) {
+        if (a == null) { events.add("banner: no activity"); return; }
+        if (!inited) { ev(a, "banner: SDK not initialised"); return; }
+        a.runOnUiThread(() -> {
+            try {
+                if (banner != null) { banner.setVisibility(View.VISIBLE); ev(a, "banner: shown again"); return; }
+                banner = new Banner(a, new BannerListener() {
+                    @Override public void onReceiveAd(View v) { ev(a, "banner: LOADED"); }
+                    @Override public void onFailedToReceiveAd(View v) { ev(a, "banner: load FAILED (no fill or error)"); }
+                    @Override public void onImpression(View v) { ev(a, "banner: IMPRESSION (counted)"); }
+                    @Override public void onClick(View v) { ev(a, "banner: clicked"); }
+                });
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                a.addContentView(banner, lp);
+                ev(a, "banner: requested");
+            } catch (Throwable t) { ev(a, "banner ERROR: " + t); }
+        });
+    }
+    public static void hideBanner(final Activity a) {
+        if (a == null) return;
+        a.runOnUiThread(() -> { try { if (banner != null) { banner.setVisibility(View.GONE); ev(a, "banner: hidden"); } } catch (Throwable t) { } });
     }
 }

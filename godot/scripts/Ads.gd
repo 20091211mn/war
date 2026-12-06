@@ -18,7 +18,7 @@ func set_test_mode(on: bool) -> void:
 	if on:
 		var f := FileAccess.open(TESTF, FileAccess.WRITE); f.store_string("1")
 	elif FileAccess.file_exists(TESTF): DirAccess.remove_absolute(ProjectSettings.globalize_path(TESTF))
-	_log("test mode " + ("ON" if on else "OFF") + " (restart the game)")
+	_log("test mode " + ("ON" if on else "OFF") + " (restart the game) [saved=" + str(test_mode()) + "]")
 const MAX_LOG := 60
 var _b = null          # JavaClass لـ Bridge
 var _act = null        # Activity
@@ -69,6 +69,13 @@ func _log(m: String) -> void:
 	if f != null: f.store_string("\n".join(lines)); f.close()
 	log_changed.emit()
 
+func show_banner() -> void:
+	if _b == null: _log("banner: unavailable"); return
+	_b.showBanner(_act)
+func hide_banner() -> void:
+	if _b != null: _b.hideBanner(_act)
+func test_banner() -> void:
+	if _tap_ok(): show_banner()
 func clear_log() -> void:
 	lines.clear(); n_requests = 0; n_shown = 0; n_failed = 0; _log("log cleared")
 
