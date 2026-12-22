@@ -274,10 +274,16 @@ static void cubeLoop(bool usePad){
     glUniformMatrix4fv(uM,1,GL_FALSE,MVP); glUniformMatrix4fv(uN,1,GL_FALSE,R); glUniform3f(uL,0.4f,0.7f,0.6f); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex); glUniform1i(uS,0);
     glVertexAttribPointer(aN,3,GL_FLOAT,GL_FALSE,0,nr); glEnableVertexAttribArray(aN); glVertexAttribPointer(aP,4,GL_FLOAT,GL_FALSE,0,ps); glEnableVertexAttribArray(aP); glVertexAttribPointer(aT,4,GL_FLOAT,GL_FALSE,0,tc); glEnableVertexAttribArray(aT);
     glDrawArrays(GL_TRIANGLES,0,36); EGLBoolean sr=eglSwapBuffers(gD,gS); if(fr<=2||fr%300==0)wzlog("cube frame %d err=0x%x swap=%d",fr,(unsigned)glGetError(),(int)sr); sceKernelUsleep(16000); } }
+#ifdef LS_BUILD
+#include "ls_ps4.h"
+#endif
 int main(int,char**){
   wzlog("== main start build %d variant %d threads %d ==",(int)BUILD_ID,(int)WZ_VARIANT,(int)WZ_THREADS);
   setvbuf(stdout,NULL,_IONBF,0);
   wzlog("gl first"); if(!glInit()){wzlog("glInit FAILED");for(;;);} wzlog("gl up");
+#ifdef LS_BUILD
+  lsEntry();
+#endif
 #if WZ_VARIANT==1
   wzlog("variant 1: 3D cube test only (no pad/game)"); cubeLoop(false);
 #elif WZ_VARIANT==3

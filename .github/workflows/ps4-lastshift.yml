@@ -1,0 +1,78 @@
+name: Build Last Shift PS4 PKG
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/ps4-lastshift.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  pkg:
+    runs-on: ubuntu-22.04
+    env:
+      CLR_OPENSSL_VERSION_OVERRIDE: '1.1'
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install deps
+        run: sudo apt-get update -y && sudo apt-get install -y clang lld jq
+      - name: Install libssl1.1
+        run: |
+          cd /tmp
+          for U in http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2_amd64.deb; do
+            curl -fsSL "$U" -o libssl1.1.deb && break
+          done
+          sudo dpkg -i libssl1.1.deb
+      - name: Export maps and weapons to C++
+        run: node tools/export-native.js
+      - name: Host test (Last Shift logic, bots, monster, FPS test)
+        run: |
+          cd native/src && g++ -O2 -std=c++17 -o /tmp/lstest lstest.cpp && /tmp/lstest
+      - name: Download OpenOrbis toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          URL=""
+          for i in 1 2 3 4 5; do
+            URL=$(curl -sL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest | jq -r '[(.assets // [])[] | select(.name|test("linux|toolchain";"i"))][0].browser_download_url // empty')
+            [ -n "$URL" ] && break
+            sleep 8
+          done
+          [ -n "$URL" ] || { echo "no toolchain"; exit 1; }
+          mkdir -p /tmp/oo && curl -sL "$URL" -o /tmp/oo/tc.pkg
+          cd /tmp/oo && (tar -xf tc.pkg 2>/dev/null || unzip -q tc.pkg)
+          LX=$(find /tmp/oo -name link.x | head -1)
+          echo "OO_PS4_TOOLCHAIN=$(dirname "$LX")" >> "$GITHUB_ENV"
+          chmod -R +x "$(dirname "$LX")/bin" || true
+      - name: Build native PKG (GPU renderer via Piglet, privileged eboot)
+        run: |
+          S="$OO_PS4_TOOLCHAIN/samples"; BUILD=${{ github.run_number }}; VER=$(printf "01.%02d" $((BUILD % 100))); N=lsNative
+          if [ ! -d "$S/piglet" ]; then
+            git clone -q --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain /tmp/oo-src
+            cp -r /tmp/oo-src/samples/piglet "$S/piglet"
+          fi
+          rm -rf "$S/$N"; cp -r "$S/piglet" "$S/$N"
+          rm -rf "$S/$N/piglet"; mkdir -p "$S/$N/$N" "$S/$N/gen"
+          cp native/src/*.h "$S/$N/$N/"; cp native/src/main_ps4.cpp "$S/$N/$N/main.cpp"
+          cp native/gen/data.h "$S/$N/gen/"
+          ( cd "$S/$N"
+            sed -i "s/^LIBS .*/LIBS        := -lc -lkernel -lc++ -lSceShellCoreUtil -lSceSysmodule -lSceSystemService -lScePigletv2VSH -lScePrecompiledShaders -lSceRtc -lSceUserService -lScePad -lSceAudioOut/" Makefile
+            sed -i "s/^EXTRAFLAGS .*/EXTRAFLAGS  := -fexceptions -fcxx-exceptions -O2 -fno-math-errno -DBUILD_ID=$BUILD -DWZ_VARIANT=9 -DLS_BUILD -DWZ_THREADS=1 -DWZ_IW=1920 -DWZ_IH=1080/" Makefile
+            sed -i "s/^VERSION .*/VERSION     := $VER/; s/^TITLE .*/TITLE       := Last Shift/; s/^TITLE_ID .*/TITLE_ID    := BREW00791/; s/^CONTENT_ID .*/CONTENT_ID  := IV0000-BREW00791_00-LASTSHIFT0000000/" Makefile
+            cp "$GITHUB_WORKSPACE/native/icon-ls.png" sce_sys/icon0.png || true
+            make
+            cp ./*.pkg "$GITHUB_WORKSPACE/LastShift.pkg"; cp ./*.pkg "$GITHUB_WORKSPACE/LastShift-b$BUILD.pkg" )
+          ls -la "$GITHUB_WORKSPACE"/*.pkg
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ps4-lastshift-latest
+          name: Last Shift (PS4 PKG)
+          files: |
+            LastShift.pkg
+            LastShift-b*.pkg
