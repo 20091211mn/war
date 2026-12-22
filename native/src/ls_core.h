@@ -10,6 +10,7 @@
 #include <string>
 #include <algorithm>
 #include "../gen/ls_level.h"
+#include "../gen/ls_text.h"
 namespace ls {
 static const float PI=3.14159265f;
 static inline float clampf(float v,float a,float b){return v<a?a:v>b?b:v;}
@@ -18,7 +19,7 @@ struct Tile{ float c[4][3]; float cx,cy,cz,nx,ny,nz; float r,g,b; float emis; in
 struct Light{ float x,y,z; float R; float I; float r,g,b; int flick; };
 static const float UPY=3.4f;
 struct PInput{ float mx=0,my=0,lx=0,ly=0; bool sprint=false,use=false,flash=false,pause=false,fps=false,up=false,down=false,ok=false,back=false; bool connected=true; };
-struct Player{ float x=0,z=0,yaw=0,pitch=0,stam=1,bob=0,eye=1.6f; bool down=false,flash=true,active=false; int fuses=0; std::string msg; float msgT=0; float moved=0; };
+struct Player{ float x=0,z=0,yaw=0,pitch=0,stam=1,bob=0,eye=1.6f; bool down=false,flash=true,active=false; int fuses=0; int msg=-1; float msgT=0; float battery=1.f; float moved=0; };
 enum State{ MENU=0, PLAY=1, WIN=2, LOSE=3, FPSTEST=4 };
 
 // ---------- ألوان / نسيج اللوحة ----------
@@ -144,12 +145,13 @@ struct World{
     for(int i=0;i<2;i++){ pl[i]=Player(); pl[i].active=(i<n); pl[i].x=0.f+i*0.9f; pl[i].z=6.6f; pl[i].yaw=PI; feet[i]=0.02f; pl[i].eye=1.6f; }
     mx=0; mz=-25; mfeet=0; myaw=0;
     for(int z=0;z<3;z++){ int k=(int)(rnd()*3)%3; fusePos[z]=fuseOpt[z][k]; fuseTaken[z]=false; }
-    pl[0].msg="FIND 3 FUSES"; pl[0].msgT=5; if(n>1){ pl[1].msg="FIND 3 FUSES"; pl[1].msgT=5; } }
+    pl[0].msg=T_FIND3; pl[0].msgT=5; if(n>1){ pl[1].msg=T_FIND3; pl[1].msgT=5; } }
   void startTest(int views){ st=FPSTEST; testT=0; dts.clear(); reportReady=false; testViews=views; monsterOn=false; nPlayers=views; for(int i=0;i<2;i++){ pl[i]=Player(); pl[i].active=(i<views); } fusesIn=0; resetDoors(); for(int z=0;z<3;z++){ fusePos[z]=fuseOpt[z][0]; fuseTaken[z]=false; } }
   void toMenu(){ st=MENU; stT=0; monsterOn=false; }
   int numViews()const{ if(st==FPSTEST)return testViews; if(st==PLAY||st==WIN||st==LOSE)return nPlayers; return 1; }
   // ---------- تحديث ----------
-  void say(Player&p,const char*m,float s=3.f){ p.msg=m; p.msgT=s; }
+  void say(Player&p,int m,float s=3.f){ p.msg=m; p.msgT=s; }
+  int foundCount()const{ int n=0; for(int k=0;k<3;k++)if(fuseTaken[k])n++; return n; }
   void camPose(int vi,float&x,float&y,float&z,float&yaw,float&pitch)const{
     if(st==PLAY||st==WIN||st==LOSE){ const Player&p=pl[vi]; x=p.x; z=p.z; y=feet[vi]+p.eye+sinf(p.bob)*0.035f*std::min(1.f,p.moved); yaw=p.yaw; pitch=p.pitch; return; }
     float tt=(st==FPSTEST?testT:t); float ph=tt*0.5f+vi*3.1f; float seg=fmodf(ph,12.f); float sw=sinf(tt*1.3f);
@@ -171,14 +173,14 @@ struct World{
   void finishTest(){ float tot=0,mxd=0; for(float d:dts){tot+=d; mxd=std::max(mxd,d);} std::vector<float> s=dts; std::sort(s.begin(),s.end()); float p99=s.empty()?0:s[(size_t)((s.size()-1)*0.99f)]; float avg=tot>0?dts.size()/tot:0; char b[512]; snprintf(b,sizeof b,"AVG %.1f FPS  MIN %.1f  1%% LOW %.1f  MAX FRAME %.1f MS  VIEWS %d  FRAMES %d",avg,mxd>0?1.f/mxd:0,p99>0?1.f/p99:0,mxd*1000.f,testViews,(int)dts.size()); report=b; reportReady=true; st=MENU; menuSel=0; stT=0; }
   void followGround(float&fy,float x,float z,float dt){ float g=groundAt(x,z,fy); if(g<-50.f)return; if(g>fy)fy=std::min(g,fy+6.f*dt); else fy=std::max(g,fy-9.f*dt); }
   void updatePlayer(int i,float dt,const PInput&in){ Player&p=pl[i]; if(p.msgT>0)p.msgT-=dt; if(p.down)return;
-    if(in.flash)p.flash=!p.flash;
+    if(in.flash)p.flash=!p.flash; if(p.flash)p.battery=std::max(0.f,p.battery-dt/600.f);
     p.yaw-=in.lx*2.9f*dt; p.pitch=clampf(p.pitch+in.ly*2.2f*dt,-1.1f,1.1f);
     float sp=2.6f; bool run=in.sprint&&p.stam>0.04f&&(fabsf(in.mx)+fabsf(in.my)>0.1f); if(run){ sp=4.4f; p.stam-=0.26f*dt; } else p.stam=std::min(1.f,p.stam+0.16f*dt);
     float fx=sinf(p.yaw),fz=cosf(p.yaw),rx=-cosf(p.yaw),rz=sinf(p.yaw); float vx=(fx*in.my+rx*in.mx),vz=(fz*in.my+rz*in.mx); float m=sqrtf(vx*vx+vz*vz); if(m>1){vx/=m;vz/=m;}
     p.x+=vx*sp*dt; p.z+=vz*sp*dt; collide(p.x,p.z,feet[i],0.3f); followGround(feet[i],p.x,p.z,dt); p.moved=std::min(1.f,m); p.bob+=m*sp*dt*2.2f; runNoise[i]=run&&m>0.2f;
-    if(in.use){ bool did=false; for(int k=0;k<3;k++)if(!fuseTaken[k]&&sqf(fusePos[k].x-p.x)+sqf(fusePos[k].z-p.z)<2.9f&&fabsf(feet[i]-0.f)<1.f){ fuseTaken[k]=true; p.fuses++; say(p,"GOT A FUSE"); did=true; break; }
-      if(!did&&!power&&sqf(panelX-p.x)+sqf(panelZ-p.z)<4.f){ did=true; if(p.fuses>0){ fusesIn+=p.fuses; p.fuses=0; char b[64]; snprintf(b,64,"FUSES %d/3",fusesIn); for(int q=0;q<nPlayers;q++)say(pl[q],b,3); if(fusesIn>=3){ power=true; for(Door&d:doors)if(d.exitD){d.locked=false;} for(int q=0;q<nPlayers;q++)say(pl[q],"POWER ON - GET OUT!",6); } } else say(p,"NEED FUSES",2); }
-      if(!did){ int d=doorNear(p.x+sinf(p.yaw)*0.7f,p.z+cosf(p.yaw)*0.7f,feet[i],1.3f); if(d>=0){ Door&D=doors[d]; if(D.locked)say(p,"LOCKED - RESTORE THE POWER",2.5f); else D.open=!D.open; } } } }
+    if(in.use){ bool did=false; for(int k=0;k<3;k++)if(!fuseTaken[k]&&sqf(fusePos[k].x-p.x)+sqf(fusePos[k].z-p.z)<2.9f&&fabsf(feet[i]-0.f)<1.f){ fuseTaken[k]=true; p.fuses++; say(p,T_FUSE1+std::max(0,foundCount()-1)); did=true; break; }
+      if(!did&&!power&&sqf(panelX-p.x)+sqf(panelZ-p.z)<4.f){ did=true; if(p.fuses>0){ fusesIn+=p.fuses; p.fuses=0; for(int q=0;q<nPlayers;q++)say(pl[q],T_INSTALL,3); if(fusesIn>=3){ power=true; for(Door&d:doors)if(d.exitD){d.locked=false;} for(int q=0;q<nPlayers;q++)say(pl[q],nPlayers>1?T_POWER2:T_POWER1,6); } } else say(p,T_PANEL_EMPTY,2); }
+      if(!did){ int d=doorNear(p.x+sinf(p.yaw)*0.7f,p.z+cosf(p.yaw)*0.7f,feet[i],1.3f); if(d>=0){ Door&D=doors[d]; if(D.locked)say(p,T_LOCKED,2.5f); else D.open=!D.open; } } } }
   void updateMonster(float dt){
     int tgt=-1; float bd=1e9f; for(int i=0;i<nPlayers;i++){ if(pl[i].down)continue; float d=sqf(pl[i].x-mx)+sqf(pl[i].z-mz)+4.f*sqf(feet[i]-mfeet); if(d<bd){bd=d;tgt=i;} }
     if(tgt<0)return; float dist=sqrtf(bd); chaseDist=dist; bool sees=dist<16.f&&fabsf(feet[tgt]-mfeet)<1.4f&&clear3(mx,mfeet+1.4f,mz,pl[tgt].x,feet[tgt]+1.4f,pl[tgt].z); seesAny=sees;
@@ -192,7 +194,7 @@ struct World{
     else pathX.clear();
     int dn=doorNear(mx,mz,mfeet,1.5f); if(dn>=0&&!doors[dn].open&&!doors[dn].locked)doors[dn].open=true;
     float dx=tx-mx,dz=tz-mz,d=sqrtf(dx*dx+dz*dz); if(d>0.01f){ myaw=atan2f(dx,dz); float s=std::min(speed*dt,d); mx+=dx/d*s; mz+=dz/d*s; collide(mx,mz,mfeet,0.3f,true); followGround(mfeet,mx,mz,dt); }
-    for(int i=0;i<nPlayers;i++){ if(pl[i].down)continue; if(fabsf(feet[i]-mfeet)<1.5f&&sqf(pl[i].x-mx)+sqf(pl[i].z-mz)<0.85f*0.85f){ pl[i].down=true; say(pl[i],"YOU WERE CAUGHT",99); if(nPlayers>1)for(int q=0;q<nPlayers;q++)if(q!=i&&!pl[q].down)say(pl[q],"YOUR FRIEND WAS CAUGHT!",4); } } }
+    for(int i=0;i<nPlayers;i++){ if(pl[i].down)continue; if(fabsf(feet[i]-mfeet)<1.5f&&sqf(pl[i].x-mx)+sqf(pl[i].z-mz)<0.85f*0.85f){ pl[i].down=true; say(pl[i],T_CAUGHT,99); if(nPlayers>1)for(int q=0;q<nPlayers;q++)if(q!=i&&!pl[q].down)say(pl[q],T_MATE_CAUGHT,4); } } }
   // ---------- توليد المشهد ----------
   void prepareFrame(){ dyn.clear();
     auto B=[&](float x0,float y0,float z0,float x1,float y1,float z1,float r,float g,float b,float em,float step,int kind){ Obb o=makeObb((x0+x1)*0.5f,(y0+y1)*0.5f,(z0+z1)*0.5f,(x1-x0)*0.5f,(y1-y0)*0.5f,(z1-z0)*0.5f); size_t n=dyn.size(); addObbTiles(dyn,o,r,g,b,em,step,63,kind); for(size_t i=n;i<dyn.size();i++){ dyn[i].bl[0]=dyn[i].bl[1]=dyn[i].bl[2]=0.1f; } };
@@ -211,7 +213,7 @@ struct World{
     float P[16]={0},V[16]={0}; float f=1.f/tanf(fovV*0.5f),zn=0.08f,zf=60.f; P[0]=f/aspect;P[5]=f;P[10]=(zf+zn)/(zn-zf);P[11]=-1;P[14]=2*zf*zn/(zn-zf);
     V[0]=rx;V[4]=0;V[8]=rz;V[12]=-(rx*ex+rz*ez); V[1]=ux;V[5]=uy;V[9]=uz;V[13]=-(ux*ex+uy*ey+uz*ez); V[2]=-fx;V[6]=-fy;V[10]=-fz;V[14]=fx*ex+fy*ey+fz*ez; V[15]=1; mul4(P,V,vpOut);
     struct FL{ float x,y,z,dx,dy,dz,I; bool on; }; FL fls[2]; int nf=0;
-    for(int i=0;i<nPlayers&&st!=MENU&&st!=FPSTEST;i++){ const Player&p=pl[i]; float cpp=cosf(p.pitch); FL a; a.dx=sinf(p.yaw)*cpp; a.dy=sinf(p.pitch); a.dz=cosf(p.yaw)*cpp; a.x=p.x+a.dx*0.25f; a.y=feet[i]+p.eye-0.1f; a.z=p.z+a.dz*0.25f; a.I=2.4f*flickerMul(i); a.on=p.flash&&!p.down; fls[nf++]=a; }
+    for(int i=0;i<nPlayers&&st!=MENU&&st!=FPSTEST;i++){ const Player&p=pl[i]; float cpp=cosf(p.pitch); FL a; a.dx=sinf(p.yaw)*cpp; a.dy=sinf(p.pitch); a.dz=cosf(p.yaw)*cpp; a.x=p.x+a.dx*0.25f; a.y=feet[i]+p.eye-0.1f; a.z=p.z+a.dz*0.25f; a.I=2.4f*flickerMul(i)*(0.3f+0.7f*clampf(p.battery*5.f,0.f,1.f)); a.on=p.flash&&!p.down; fls[nf++]=a; }
     if(st==FPSTEST||st==MENU){ FL a; a.dx=fx;a.dy=fy;a.dz=fz;a.x=ex;a.y=ey-0.1f;a.z=ez;a.I=2.4f;a.on=true; fls[nf++]=a; }
     float fk[2]={1,1}; { float w=sinf(t*37.f)+sinf(t*5.3f); fk[0]=(w>1.2f)?0.1f:1.f; }
     struct DL{ float x,y,z,R,I,r,g,b; }; DL dl[6]; int nd=0; for(int k=0;k<3;k++)if(!fuseTaken[k]&&nd<6)dl[nd++]={fusePos[k].x,fusePos[k].y,fusePos[k].z,3.5f,0.8f,1.f,0.85f,0.3f}; if(monsterOn&&nd<6)dl[nd++]={mx,mfeet+1.7f,mz,3.2f,0.35f,1.f,0.1f,0.1f};
@@ -228,35 +230,43 @@ struct World{
     pending.clear(); for(const Tile&q:tiles)doTile(q); for(const Tile&q:dyn)doTile(q);
     if(sortBack){ std::sort(pending.begin(),pending.end(),[](const Pend&a,const Pend&b){return a.d>b.d;}); for(const Pend&p:pending){ pushTri(out,p.c,p.c+3,p.c+6,p.u,p.v); pushTri(out,p.c,p.c+6,p.c+9,p.u,p.v); tilesN++; } }
     nTilesLast=tilesN; nTrisLast=(int)(out.size()/15); }
-  // ---------- الواجهة ----------
-  const char* objective(int i,char*buf)const{ const Player&p=pl[i]; if(power)snprintf(buf,96,"GET TO THE EXIT!"); else if(p.fuses>0)snprintf(buf,96,"TAKE THE FUSE TO THE PANEL (END OF THE HALL)"); else snprintf(buf,96,"FIND FUSES: %d/3 IN THE PANEL",fusesIn); return buf; }
-  void buildHud(int vi,float W,float H,std::vector<float>&o)const{
-    float sc=H>700?3.f:2.f; char b[128];
-    if(st==PLAY||st==WIN||st==LOSE){ const Player&p=pl[vi]; hudRect(o,W*0.5f-2,H*0.5f-2,4,4,0.9f,0.9f,0.9f);
-      objective(vi,b); hudText(o,16,12,sc,b,0.95f,0.95f,0.7f);
-      if(nPlayers>1){ snprintf(b,128,"P%d",vi+1); hudText(o,W-16-textW(b,sc),12,sc,b,vi?0.4f:1.f,0.8f,vi?1.f:0.4f); }
-      snprintf(b,128,"FUSES %d  IN PANEL %d/3  %s",p.fuses,fusesIn,p.flash?"LIGHT ON":"LIGHT OFF"); hudText(o,16,12+9*sc,sc,b,0.8f,0.9f,0.8f);
-      hudRect(o,16,H-16-8,200,8,0.1f,0.1f,0.1f); hudRect(o,17,H-15-8,198*p.stam,6,0.3f,0.8f,0.4f); hudText(o,16,H-16-8-9*sc,sc,"STAMINA",0.7f,0.7f,0.7f);
-      bool nearF=false; for(int k=0;k<3;k++)if(!fuseTaken[k]&&sqf(fusePos[k].x-p.x)+sqf(fusePos[k].z-p.z)<4.f)nearF=true; bool nearP=sqf(panelX-p.x)+sqf(panelZ-p.z)<6.f;
-      if(!p.down&&nearF)hudText(o,W*0.5f-textW("X: TAKE THE FUSE",sc)*0.5f,H*0.62f,sc,"X: TAKE THE FUSE",1.f,0.95f,0.4f); else if(!p.down&&nearP)hudText(o,W*0.5f-textW("X: USE THE PANEL",sc)*0.5f,H*0.62f,sc,"X: USE THE PANEL",1.f,0.95f,0.4f);
-      if(p.msgT>0&&!p.msg.empty())hudText(o,W*0.5f-textW(p.msg.c_str(),sc)*0.5f,H*0.30f,sc,p.msg.c_str(),1.f,0.7f,0.5f);
-      if(monsterOn&&!p.down&&seesAny&&chaseDist<14.f)hudText(o,W*0.5f-textW("RUN!",sc*2)*0.5f,H*0.4f,sc*2,"RUN!",1.f,0.15f,0.1f);
-      if(p.down)hudRect(o,0,0,W,H,0.25f,0.0f,0.0f); if(p.down)hudText(o,W*0.5f-textW("YOU WERE CAUGHT",sc*2)*0.5f,H*0.42f,sc*2,"YOU WERE CAUGHT",1.f,0.2f,0.2f); }
-    if(showFps||st==FPSTEST){ snprintf(b,128,"FPS %d",(int)(fps+0.5f)); hudText(o,W-16-textW(b,sc),(nPlayers>1&&st==PLAY)?12+9*sc:12,sc,b,0.4f,1.f,0.4f); }
-    if(st==FPSTEST&&vi==0){ snprintf(b,128,"FPS TEST %d/20 S  (UNCAPPED)  %d VIEW(S)  %d TRIS",(int)testT,testViews,nTrisLast); hudText(o,16,12,sc,b,1.f,1.f,0.4f); hudText(o,16,12+9*sc,sc,"OPTIONS/CIRCLE: CANCEL",0.7f,0.7f,0.7f); } }
-  void buildScreen(float W,float H,std::vector<float>&o)const{ // طبقة كاملة الشاشة: قائمة / نتائج
-    float sc=H>700?4.f:2.f; char b[160];
-    if(st==MENU){ hudRect(o,0,H*0.18f-sc*2,W,sc*40,0.0f,0.0f,0.0f); hudText(o,W*0.5f-textW("LAST SHIFT",sc*2.5f)*0.5f,H*0.2f,sc*2.5f,"LAST SHIFT",0.9f,0.15f,0.12f);
-      hudText(o,W*0.5f-textW("PS4 EDITION",sc)*0.5f,H*0.2f+sc*2.5f*9,sc,"PS4 EDITION",0.7f,0.7f,0.7f);
-      const char*items[4]={"ONE PLAYER","TWO PLAYERS - SPLIT SCREEN","FPS TEST - 2 VIEWS","FPS TEST - 1 VIEW"};
-      hudRect(o,W*0.2f,H*0.45f-sc*2,W*0.6f,sc*9*4+sc*14,0,0,0);
-      for(int i=0;i<4;i++){ bool s=(i==menuSel); snprintf(b,160,"%s%s",s?"> ":"  ",items[i]); hudText(o,W*0.5f-textW("> TWO PLAYERS - SPLIT SCREEN",sc)*0.5f,H*0.45f+i*sc*11,sc,b,s?1.f:0.6f,s?0.9f:0.6f,s?0.3f:0.6f); }
-      hudText(o,W*0.5f-textW("UP/DOWN + X   TRIANGLE: FPS COUNTER",sc*0.75f)*0.5f,H*0.45f+4*sc*11+sc*3,sc*0.75f,"UP/DOWN + X   TRIANGLE: FPS COUNTER",0.7f,0.7f,0.7f);
-      hudText(o,W*0.5f-textW("L STICK MOVE  R STICK LOOK  L3 RUN  SQUARE LIGHT  X USE",sc*0.7f)*0.5f,H*0.86f,sc*0.7f,"L STICK MOVE  R STICK LOOK  L3 RUN  SQUARE LIGHT  X USE",0.6f,0.6f,0.6f);
-      hudText(o,W*0.5f-textW("2 PLAYERS: SECOND CONTROLLER",sc*0.7f)*0.5f,H*0.86f+sc*9,sc*0.7f,"2 PLAYERS: SECOND CONTROLLER",0.6f,0.6f,0.6f);
-      if(reportReady){ hudText(o,W*0.5f-textW("LAST FPS TEST",sc)*0.5f,H*0.7f,sc,"LAST FPS TEST",1.f,1.f,0.4f); hudText(o,W*0.5f-textW(report.c_str(),sc*0.65f)*0.5f,H*0.7f+sc*10,sc*0.65f,report.c_str(),0.8f,1.f,0.8f); hudText(o,W*0.5f-textW("SAVED TO /DATA/LS_FPS.TXT",sc*0.65f)*0.5f,H*0.7f+sc*20,sc*0.65f,"SAVED TO /DATA/LS_FPS.TXT",0.6f,0.6f,0.6f); } }
-    if(st==WIN){ hudRect(o,0,H*0.36f,W,sc*30,0,0,0); hudText(o,W*0.5f-textW("YOU ESCAPED!",sc*2.5f)*0.5f,H*0.4f,sc*2.5f,"YOU ESCAPED!",0.4f,1.f,0.4f); if(stT>1.5f)hudText(o,W*0.5f-textW("X: MENU",sc)*0.5f,H*0.4f+sc*25,sc,"X: MENU",0.8f,0.8f,0.8f); }
-    if(st==LOSE){ hudRect(o,0,H*0.36f,W,sc*30,0,0,0); hudText(o,W*0.5f-textW("GAME OVER",sc*2.5f)*0.5f,H*0.4f,sc*2.5f,"GAME OVER",1.f,0.2f,0.2f); if(stT>1.5f)hudText(o,W*0.5f-textW("X: MENU",sc)*0.5f,H*0.4f+sc*25,sc,"X: MENU",0.8f,0.8f,0.8f); }
-    if(st==MENU&&showFps){ snprintf(b,160,"FPS %d",(int)(fps+0.5f)); hudText(o,W-16-textW(b,sc),12,sc,b,0.4f,1.f,0.4f); } }
+  // ---------- الواجهة (نفس تخطيط نسخة الأندرويد: عربية RTL) ----------
+  struct Ui{ std::vector<float> tris,dim,txt; };
+  static void uiQuad(std::vector<float>&o,float x,float y,float w,float h,float u0,float v0,float u1,float v1){ float p[6][4]={{x,y,u0,v0},{x+w,y,u1,v0},{x+w,y+h,u1,v1},{x,y,u0,v0},{x+w,y+h,u1,v1},{x,y+h,u0,v1}}; for(auto&q:p)for(float c:q)o.push_back(c); }
+  static void uiTxt(Ui&u,int id,float x,float y,float sc,int align){ const LTxt&t=LT[id]; float w=t.w*sc,h=t.h*sc; float px=align==0?x:align==1?x-w*0.5f:x-w; uiQuad(u.txt,px,y,w,h,(float)t.x/LT_W,(float)t.y/LT_H,(float)(t.x+t.w)/LT_W,(float)(t.y+t.h)/LT_H); }
+  static void uiDim(Ui&u,float x,float y,float w,float h){ uiQuad(u.dim,x,y,w,h,0.5f,0.5f,0.5f,0.5f); }
+  static void uiBorder(Ui&u,float x,float y,float w,float h,float t,float r,float g,float b){ hudRect(u.tris,x,y,w,t,r,g,b); hudRect(u.tris,x,y+h-t,w,t,r,g,b); hudRect(u.tris,x,y,t,h,r,g,b); hudRect(u.tris,x+w-t,y,t,h,r,g,b); }
+  int objectiveId(int i)const{ int f=foundCount(); if(power)return T_OBJE; if(f>=3)return T_OBJP; return f==0?T_OBJ0:(f==1?T_OBJ1:T_OBJ2); }
+  void buildHud(int vi,float W,float H,Ui&u)const{
+    float k=H>700?1.f:0.62f; float sc=H>700?3.f:2.f; char b[128];
+    if(st==PLAY||st==WIN||st==LOSE){ const Player&p=pl[vi];
+      hudRect(u.tris,W*0.5f-2,H*0.5f-2,4,4,0.8f,0.8f,0.78f);
+      // أعلى اليسار: البطارية (كما في الأندرويد)
+      uiTxt(u,T_BATTERY,34*k,26*k,k,0); hudRect(u.tris,45*k,80*k,282*k,9*k,0.13f,0.11f,0.08f); hudRect(u.tris,45*k,80*k,282*k*p.battery,9*k,0.78f,0.69f,0.5f);
+      if(nPlayers>1)uiTxt(u,vi?T_P2:T_P1,34*k,104*k,k,0);
+      // أعلى اليمين: الهدف
+      uiTxt(u,objectiveId(vi),W-120*k,44*k,k,2);
+      // التحمّل (الركض) أسفل اليسار
+      hudRect(u.tris,45*k,H-60*k,200*k,6*k,0.1f,0.1f,0.1f); hudRect(u.tris,45*k,H-60*k,200*k*p.stam,6*k,0.35f,0.7f,0.4f);
+      bool nearF=false; for(int j=0;j<3;j++)if(!fuseTaken[j]&&sqf(fusePos[j].x-p.x)+sqf(fusePos[j].z-p.z)<2.9f&&fabsf(feet[vi])<1.f)nearF=true; bool nearP=!power&&sqf(panelX-p.x)+sqf(panelZ-p.z)<4.f;
+      int dn=doorNear(p.x+sinf(p.yaw)*0.7f,p.z+cosf(p.yaw)*0.7f,feet[vi],1.3f);
+      if(!p.down){ int pid=-1; if(nearF)pid=T_TAKE; else if(nearP)pid=p.fuses>0?T_INSTALL:T_PANEL; else if(dn>=0)pid=doors[dn].locked?T_LOCKED:(doors[dn].open?T_CLOSE:T_OPEN); if(pid>=0)uiTxt(u,pid,W*0.5f,H*0.6f,k,1); }
+      if(p.msgT>0&&p.msg>=0&&!p.down)uiTxt(u,p.msg,W*0.5f,H*0.30f,k,1);
+      if(monsterOn&&!p.down&&seesAny&&chaseDist<14.f)uiTxt(u,T_RUN,W*0.5f,H*0.38f,k,1);
+      if(p.down){ uiDim(u,0,0,W,H); uiTxt(u,T_CAUGHT,W*0.5f,H*0.38f,k,1); } }
+    if(showFps||st==FPSTEST){ snprintf(b,128,"FPS %d",(int)(fps+0.5f)); hudText(u.tris,W-16-textW(b,sc),H-16-8*sc,sc,b,0.4f,1.f,0.4f); }
+    if(st==FPSTEST&&vi==0){ snprintf(b,128,"FPS TEST %d/20 S  (UNCAPPED)  %d VIEW(S)  %d TRIS",(int)testT,testViews,nTrisLast); hudText(u.tris,16,12,sc,b,1.f,1.f,0.4f); hudText(u.tris,16,12+9*sc,sc,"OPTIONS/CIRCLE: CANCEL",0.7f,0.7f,0.7f); } }
+  void buildScreen(float W,float H,Ui&u)const{ // طبقة كاملة الشاشة: قائمة / نتائج
+    float k=H/1080.f; char b[160];
+    if(st==MENU){ uiDim(u,0,0,W,H); uiTxt(u,T_TITLE,W*0.5f,H*0.14f,k,1); uiTxt(u,T_SUB1,W*0.5f,H*0.14f+120*k,k,1); uiTxt(u,T_SUB2,W*0.5f,H*0.14f+158*k,k,1);
+      const int items[4]={T_M_ONE,T_M_TWO,T_M_FPS2,T_M_FPS1}; float bw=520*k,bh=78*k,bx=W*0.5f-bw*0.5f,by=H*0.40f;
+      for(int i=0;i<4;i++){ float y=by+i*(bh+16*k); bool s=(i==menuSel); uiDim(u,bx,y,bw,bh); uiBorder(u,bx,y,bw,bh,s?3*k:2*k,s?0.88f:0.2f,s?0.77f:0.2f,s?0.55f:0.19f); uiTxt(u,items[i],W*0.5f,y+(bh-LT[items[i]].h*k)*0.5f,k,1); }
+      uiTxt(u,T_HELP1,W*0.5f,H*0.90f,k,1); uiTxt(u,T_HELP2,W*0.5f,H*0.90f+34*k,k,1);
+      if(reportReady){ float sc=2.5f*k*1.3f; hudText(u.tris,W*0.5f-textW(report.c_str(),sc)*0.5f,H*0.80f,sc,report.c_str(),0.8f,1.f,0.8f); hudText(u.tris,W*0.5f-textW("SAVED TO /DATA/LS_FPS.TXT",sc)*0.5f,H*0.80f+12*sc,sc,"SAVED TO /DATA/LS_FPS.TXT",0.6f,0.6f,0.6f); } }
+    if(st==WIN||st==LOSE){ uiDim(u,0,H*0.34f,W,H*0.3f); uiTxt(u,st==WIN?(nPlayers>1?T_ESCAPED2:T_ESCAPED1):T_OVER,W*0.5f,H*0.38f,k,1); if(stT>1.5f)uiTxt(u,T_MENU_X,W*0.5f,H*0.54f,k,1); }
+  }
 };
+// فكّ ضغط أطلس النصوص إلى RGBA (ألوان مضروبة بالألفا): 4 بايت لكل بكسل
+static void ltDecode(std::vector<uint8_t>&rgba){ std::vector<uint8_t> a((size_t)LT_W*LT_H,0); size_t o=0; for(unsigned i=0;i+1<LT_RLE_N&&o<a.size();i+=2){ for(int j=0;j<LT_RLE[i+1]&&o<a.size();j++)a[o++]=LT_RLE[i]; }
+  rgba.assign((size_t)LT_W*LT_H*4,0); for(int t=0;t<T_COUNT;t++){ const LTxt&r=LT[t]; for(int y=r.y;y<r.y+r.h&&y<LT_H;y++)for(int x=r.x;x<r.x+r.w&&x<LT_W;x++){ int al=a[(size_t)y*LT_W+x]; uint8_t*q=&rgba[((size_t)y*LT_W+x)*4]; q[0]=(uint8_t)(r.r*al/255);q[1]=(uint8_t)(r.g*al/255);q[2]=(uint8_t)(r.b*al/255);q[3]=(uint8_t)al; } } }
 } // namespace ls

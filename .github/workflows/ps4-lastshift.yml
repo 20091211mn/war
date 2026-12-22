@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/**', 'tools/export-ls.py', '.github/workflows/ps4-lastshift.yml']
+    paths: ['native/**', 'tools/export-ls.py', 'tools/make-ls-text.py', '.github/workflows/ps4-lastshift.yml']
 
 permissions:
   contents: write
