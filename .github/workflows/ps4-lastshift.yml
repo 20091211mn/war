@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/**', '.github/workflows/ps4-lastshift.yml']
+    paths: ['native/**', 'tools/export-ls.py', '.github/workflows/ps4-lastshift.yml']
 
 permissions:
   contents: write
@@ -60,7 +60,7 @@ jobs:
           rm -rf "$S/$N"; cp -r "$S/piglet" "$S/$N"
           rm -rf "$S/$N/piglet"; mkdir -p "$S/$N/$N" "$S/$N/gen"
           cp native/src/*.h "$S/$N/$N/"; cp native/src/main_ps4.cpp "$S/$N/$N/main.cpp"
-          cp native/gen/data.h "$S/$N/gen/"
+          cp native/gen/*.h "$S/$N/gen/"
           ( cd "$S/$N"
             sed -i "s/^LIBS .*/LIBS        := -lc -lkernel -lc++ -lSceShellCoreUtil -lSceSysmodule -lSceSystemService -lScePigletv2VSH -lScePrecompiledShaders -lSceRtc -lSceUserService -lScePad -lSceAudioOut/" Makefile
             sed -i "s/^EXTRAFLAGS .*/EXTRAFLAGS  := -fexceptions -fcxx-exceptions -O2 -fno-math-errno -DBUILD_ID=$BUILD -DWZ_VARIANT=9 -DLS_BUILD -DWZ_THREADS=1 -DWZ_IW=1920 -DWZ_IH=1080/" Makefile

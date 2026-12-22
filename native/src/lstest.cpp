@@ -15,34 +15,37 @@ static void renderScreen(World&w,int W,int H,std::vector<uint8_t>&img){ img.assi
     w.buildHud(v,(float)W,(float)vh,hud); for(size_t i=0;i+14<hud.size();i+=15){ float r,g,b; palRGB(hud[i+3],hud[i+4],r,g,b); float x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(int k=0;k<3;k++){ x0=std::min(x0,hud[i+k*5]);x1=std::max(x1,hud[i+k*5]);y0=std::min(y0,hud[i+k*5+1]);y1=std::max(y1,hud[i+k*5+1]); } for(int y=std::max(0,(int)y0);y<std::min(vh,(int)ceilf(y1));y++)for(int x=std::max(0,(int)x0);x<std::min(W,(int)ceilf(x1));x++){ uint8_t*q=&sub[((size_t)y*W+x)*3]; q[0]=(uint8_t)(r*255);q[1]=(uint8_t)(g*255);q[2]=(uint8_t)(b*255);} }
     memcpy(&img[(size_t)oy*W*3],sub.data(),sub.size()); }
   std::vector<float> sc; w.buildScreen((float)W,(float)H,sc); for(size_t i=0;i+14<sc.size();i+=15){ float r,g,b; palRGB(sc[i+3],sc[i+4],r,g,b); float x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(int k=0;k<3;k++){ x0=std::min(x0,sc[i+k*5]);x1=std::max(x1,sc[i+k*5]);y0=std::min(y0,sc[i+k*5+1]);y1=std::max(y1,sc[i+k*5+1]); } for(int y=std::max(0,(int)y0);y<std::min(H,(int)ceilf(y1));y++)for(int x=std::max(0,(int)x0);x<std::min(W,(int)ceilf(x1));x++){ uint8_t*q=&img[((size_t)y*W+x)*3]; q[0]=(uint8_t)(r*255);q[1]=(uint8_t)(g*255);q[2]=(uint8_t)(b*255);} } }
-// روبوت: يمشي عبر العقد إلى هدف
-static bool walk(World&w,int pi,float gx,float gz,float dt,PInput&in){ Player&p=w.pl[pi]; float tx,tz; w.nextWaypoint(p.x,p.z,gx,gz,tx,tz); p.yaw=atan2f(tx-p.x,tz-p.z); in.my=1; in.mx=0; return sqf(gx-p.x)+sqf(gz-p.z)<1.2f; }
+// روبوت: يمشي بالمسار (A*) نحو هدف ويفتح الأبواب في طريقه
+static int botFrame=0;
+static bool walk(World&w,int pi,float gx,float gz,int gL,PInput&in,float arrive=1.2f){ Player&p=w.pl[pi]; float tx,tz; w.nextWaypoint(p.x,p.z,w.feet[pi],gx,gz,gL,tx,tz); p.yaw=atan2f(tx-p.x,tz-p.z); in.my=1; in.mx=0;
+  int d=w.doorNear(p.x+sinf(p.yaw)*0.7f,p.z+cosf(p.yaw)*0.7f,w.feet[pi],1.3f); if(d>=0&&!w.doors[d].open&&!w.doors[d].locked)in.use=true; return sqf(gx-p.x)+sqf(gz-p.z)<arrive; }
 int main(int argc,char**argv){ int fails=0; auto CHECK=[&](bool c,const char*m){ printf("%s %s\n",c?"OK  ":"FAIL",m); if(!c)fails++; };
-  World w; w.init(); printf("tiles %zu solids %zu nodes %zu\n",w.tiles.size(),w.solid.size(),w.nodeX.size());
-  CHECK(w.tiles.size()>2000&&w.tiles.size()<20000,"tile count sane");
-  for(const Tile&q:w.tiles){ if(!(std::isfinite(q.cx)&&std::isfinite(q.r))){ CHECK(false,"finite tile"); break; } }
+  clock_t c0=clock(); World w; w.init(); printf("init %.2f s  tiles %zu boxes %zu doors %zu lamps %zu\n",(double)(clock()-c0)/CLOCKS_PER_SEC,w.tiles.size(),w.boxes.size(),w.doors.size(),w.lamps.size());
+  CHECK(w.tiles.size()>2000&&w.tiles.size()<60000,"tile count sane");
+  int nw=0; for(auto v:w.walk)nw+=v; printf("walkable cells %d\n",nw); CHECK(nw>1500,"nav grid has walkable cells"); CHECK(w.stairLo>=0&&w.stairHi>=0&&w.stairLo/(w.NX*w.NZ)==0&&w.stairHi/(w.NX*w.NZ)==1,"stairs link both floors");
+  { std::vector<float> px,pz; bool ok=w.astar(0,6.6f,0,0,-24,1,px,pz); CHECK(ok&&px.size()>10,"A* finds a route ground->first floor via the stairs"); printf("   route %zu cells\n",px.size()); }
+  // صعود السلالم على الأقدام
+  w.startGame(1); w.monsterOn=false; PInput in[2]; { bool up=false; for(int i=0;i<60*60&&!up;i++){ in[0]=PInput(); botFrame++; Player&p=w.pl[0]; walk(w,0,0,-22.f,1,in[0]); w.update(1/60.f,in); if(w.feet[0]>3.3f)up=true; } CHECK(up,"player climbs the ramp to the first floor on foot"); printf("   feet %.2f at %.1f %.1f\n",w.feet[0],w.pl[0].x,w.pl[0].z); }
   // 1) روبوت يكمل اللعبة بدون وحش
-  w.startGame(1); w.monsterOn=false; PInput in[2]; float tt=0; int step=0; bool done=false; float tgx=0,tgz=0;
-  for(;tt<400&&w.st==PLAY;tt+=1/60.f){ Player&p=w.pl[0]; in[0]=PInput(); bool arrived;
-    if(w.power){ tgx=29.f;tgz=0; arrived=walk(w,0,tgx,tgz,1/60.f,in[0]); }
-    else if(p.fuses>0){ tgx=0;tgz=-12.6f; arrived=walk(w,0,tgx,tgz,1/60.f,in[0]); if(arrived)in[0].use=true; }
-    else { int k=-1; for(int i=0;i<3;i++)if(!w.fuseTaken[i]){k=i;break;} tgx=w.fuseX[k];tgz=w.fuseZ[k]; // اذهب إلى نقطة قرب الخزانة
-      float ax=tgx+0.9f,az=tgz>0?tgz-0.4f:tgz+1.4f; (void)ax; arrived=walk(w,0,tgx+1.2f,tgz>0?tgz-1.f:tgz+1.f,1/60.f,in[0]); if(arrived||sqf(p.x-tgx)+sqf(p.z-tgz)<2.2f)in[0].use=true; }
+  w.startGame(1); w.monsterOn=false; float tt=0; for(;tt<900&&w.st==PLAY;tt+=1/60.f){ Player&p=w.pl[0]; in[0]=PInput(); bool arrived;
+    if(w.power){ walk(w,0,0,-31.4f,0,in[0]); }
+    else if(p.fuses>0){ arrived=walk(w,0,0,-28.2f,0,in[0],1.0f); if(sqf(w.panelX-p.x)+sqf(w.panelZ-p.z)<3.f)in[0].use=true; }
+    else { int k=-1; for(int i=0;i<3;i++)if(!w.fuseTaken[i]){k=i;break;} walk(w,0,w.fusePos[k].x,w.fusePos[k].z,0,in[0],0.5f); if(sqf(p.x-w.fusePos[k].x)+sqf(p.z-w.fusePos[k].z)<2.5f&&w.feet[0]<1.f)in[0].use=true; }
     w.update(1/60.f,in); }
-  printf("   bot at %.1f %.1f fuses %d target %.1f %.1f\n",w.pl[0].x,w.pl[0].z,w.pl[0].fuses,tgx,tgz);
-  CHECK(w.st==WIN,"bot completes game (3 fuses, panel, exit) without monster"); printf("   finished at %.1f s fusesIn=%d\n",tt,w.fusesIn);
-  // 2) الوحش يمسك لاعباً ساكناً
-  w.startGame(2); for(tt=0;tt<240&&w.st==PLAY;tt+=1/60.f){ in[0]=PInput();in[1]=PInput(); w.update(1/60.f,in); } printf("   m %.1f %.1f state %d goal %d wait %.1f pl %.1f down %d/%d\n",w.mx,w.mz,w.mState,w.patrolGoal,w.waitT,w.pl[0].x,(int)w.pl[0].down,(int)w.pl[1].down); CHECK(w.st==LOSE,"monster finds idle players (lose)"); printf("   lose at %.1f s\n",tt);
-  // 3) الوحش لا يعلق: يتجوّل 10 دقائق ويزور غرفاً مختلفة (لاعب بعيد لا يُرى)
-  w.startGame(1); w.pl[0].x=100.f; w.pl[0].z=100.f; w.pl[0].down=false; bool rooms[10]={0}; for(tt=0;tt<900;tt+=1/60.f){ in[0]=PInput(); w.pl[0].x=100.f; w.pl[0].z=100.f; w.pl[0].down=false; w.st=PLAY; w.update(1/60.f,in); w.pl[0].x=100; if(w.st!=PLAY)break; int z=World::zoneAt(w.mx,w.mz); if(z>=1&&z<=10)rooms[z-1]=true; } int vis=0; for(int i=0;i<10;i++)vis+=rooms[i]; printf("   patrol visited %d/10 rooms\n",vis); CHECK(vis>=5,"monster patrols many rooms (not stuck)");
-  // 4) اختبار الفريمات (منطقي)
+  printf("   bot at %.1f %.1f fuses %d in panel %d power %d\n",w.pl[0].x,w.pl[0].z,w.pl[0].fuses,w.fusesIn,(int)w.power); CHECK(w.st==WIN,"bot completes the game (3 fuses, panel, doors, exit) without the monster"); printf("   finished at %.1f s\n",tt);
+  // 2) الوحش يمسك لاعبين ساكنين
+  w.startGame(2); for(tt=0;tt<420&&w.st==PLAY;tt+=1/60.f){ in[0]=PInput();in[1]=PInput(); w.update(1/60.f,in); } CHECK(w.st==LOSE,"monster finds idle players (lose)"); printf("   lose at %.1f s  monster %.1f %.1f\n",tt,w.mx,w.mz);
+  // 3) دوريات: يزور مواقع كثيرة في الطابقين ولا يعلق
+  w.startGame(1); w.pl[0].x=100; w.pl[0].z=100; bool seenGoal[18]={0}; bool upper=false,lower=false; float lastMove=0; float px0=w.mx,pz0=w.mz; float stuckMax=0,stuckT=0; for(tt=0;tt<900;tt+=1/60.f){ in[0]=PInput(); w.pl[0].x=100; w.pl[0].z=100; w.pl[0].down=false; w.st=PLAY; w.update(1/60.f,in); if(w.patrolGoal>=0)seenGoal[w.patrolGoal]=true; if(w.mfeet>3.f)upper=true; else lower=true; if(sqf(w.mx-px0)+sqf(w.mz-pz0)<0.0001f&&w.waitT<=0){ stuckT+=1/60.f; stuckMax=std::max(stuckMax,stuckT); if(stuckT>5.f&&stuckT<5.02f&&false)printf("   stuck at %.2f %.2f feet %.2f goal %d state %d path %zu/%zu\n",w.mx,w.mz,w.mfeet,w.patrolGoal,w.mState,w.pathI,w.pathX.size()); } else stuckT=0; px0=w.mx;pz0=w.mz; } int vis=0; for(int i=0;i<18;i++)vis+=seenGoal[i]; printf("   patrol goals %d/18, both floors %d/%d, longest stand-still %.1f s\n",vis,(int)lower,(int)upper,stuckMax); CHECK(vis>=12&&upper&&lower,"monster patrols many places on both floors"); CHECK(stuckMax<3.f,"monster never gets stuck");
+  // 4) اختبار الفريمات
   w.toMenu(); w.menuSel=2; in[0]=PInput(); in[0].ok=true; w.update(0.016f,in); CHECK(w.st==FPSTEST,"fps test starts"); in[0]=PInput(); for(int i=0;i<1300;i++)w.update(0.016f,in); CHECK(w.st==MENU&&w.reportReady,"fps test finishes with report"); printf("   %s\n",w.report.c_str());
   // 5) لقطات
-  w.startGame(2); w.monsterOn=true; w.mx=-14; w.mz=0; w.pl[0].x=-24;w.pl[0].z=0;w.pl[0].yaw=PI*0.5f; w.pl[1].x=-12;w.pl[1].z=-8;w.pl[1].yaw=PI*0.2f; w.showFps=true; w.fps=60;
-  std::vector<uint8_t> img; renderScreen(w,1280,720,img); ppm("/tmp/ls_split.ppm",img,1280,720); printf("tris view1 %d tiles %d\n",w.nTrisLast,w.nTilesLast);
-  w.startGame(1); w.pl[0].x=-26;w.pl[0].z=0;w.pl[0].yaw=PI*0.5f; w.mx=-14;w.mz=0; renderScreen(w,1280,720,img); ppm("/tmp/ls_solo.ppm",img,1280,720);
+  std::vector<uint8_t> img;
+  w.startGame(2); w.monsterOn=true; w.mx=0; w.mz=-2; w.mfeet=0; w.pl[0].x=0;w.pl[0].z=5;w.pl[0].yaw=PI; w.pl[1].x=0.5f;w.pl[1].z=-9;w.pl[1].yaw=PI; w.feet[1]=0; w.showFps=true; w.fps=60; renderScreen(w,1280,720,img); ppm("/tmp/ls_split.ppm",img,1280,720); printf("tris view1 %d tiles %d\n",w.nTrisLast,w.nTilesLast);
+  w.startGame(1); w.monsterOn=false; w.pl[0].x=0;w.pl[0].z=6.6f;w.pl[0].yaw=PI; renderScreen(w,1280,720,img); ppm("/tmp/ls_solo.ppm",img,1280,720);
+  w.startGame(1); w.monsterOn=false; w.pl[0].x=0;w.pl[0].z=-14;w.pl[0].yaw=PI; renderScreen(w,1280,720,img); ppm("/tmp/ls_hall.ppm",img,1280,720);
+  w.startGame(1); w.monsterOn=false; w.pl[0].x=0;w.pl[0].z=-14;w.pl[0].yaw=PI*0.5f; w.feet[0]=UPY; w.pl[0].z=-14.f; renderScreen(w,1280,720,img); ppm("/tmp/ls_up.ppm",img,1280,720);
+  w.startGame(1); w.monsterOn=false; w.pl[0].x=7.2f;w.pl[0].z=-7.f;w.pl[0].yaw=0; renderScreen(w,1280,720,img); ppm("/tmp/ls_stairs.ppm",img,1280,720);
   w.toMenu(); renderScreen(w,1280,720,img); ppm("/tmp/ls_menu.ppm",img,1280,720);
-  w.startGame(1); w.pl[0].x=-24;w.pl[0].z=-7;w.pl[0].yaw=PI; w.pl[0].pitch=-0.2f; w.monsterOn=false; renderScreen(w,1280,720,img); ppm("/tmp/ls_room.ppm",img,1280,720);
-  // قياس زمن توليد المثلثات
-  { std::vector<float> tv; float vp[16]; w.prepareFrame(); clock_t c=clock(); for(int i=0;i<200;i++){ tv.clear(); w.buildView(0,2.f,0.8f,tv,vp);} printf("buildView avg %.3f ms, tris %zu\n",(double)(clock()-c)/CLOCKS_PER_SEC*1000/200,tv.size()/15); }
+  { std::vector<float> tv; float vp[16]; w.startGame(2); w.prepareFrame(); clock_t c=clock(); for(int i=0;i<200;i++){ tv.clear(); w.buildView(0,2.f,0.8f,tv,vp);} printf("buildView avg %.3f ms, tris %zu\n",(double)(clock()-c)/CLOCKS_PER_SEC*1000/200,tv.size()/15); }
   printf("%s\n",fails?"FAILED":"ALL OK"); return fails?1:0; }
