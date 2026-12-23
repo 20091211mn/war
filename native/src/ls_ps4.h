@@ -1,6 +1,9 @@
 // Last Shift على PS4: يُضمَّن داخل main_ps4.cpp (يستعمل glInit/gpuInit/gpuDraw/gPal هناك). يُفعَّل بـ -DLS_BUILD
 // الرسم كله على الـGPU: المشهد مثلثات ملوّنة (نسيج لوحة) + HUD مثلثات؛ لا نسيج واجهة من المعالج. العرض المنقسم: فوق/تحت.
 #include "ls_core.h"
+#include "ls_audio.h"
+static LsMixer gLsMix;
+static void* lsAudioThread(void*){ wzlog("ls audio: thread start"); int am=sceSysmoduleLoadModuleInternal((decltype(ORBIS_SYSMODULE_INTERNAL_USER_SERVICE))0x80000001); wzlog("ls audio: module 0x%x",(unsigned)am); int ai=sceAudioOutInit(); wzlog("ls audio: init 0x%x",(unsigned)ai); int h=sceAudioOutOpen(ORBIS_USER_SERVICE_USER_ID_SYSTEM,ORBIS_AUDIO_OUT_PORT_TYPE_MAIN,0,256,48000,ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO); wzlog("ls audio: open %d",h); if(h<=0)return NULL; static int16_t buf[256*2]; for(;;){ gLsMix.mix(buf,256); sceAudioOutOutput(h,buf); } return NULL; }
 #if !WZ_GPU
 #error LS_BUILD needs WZ_VARIANT>=4
 #endif
@@ -51,7 +54,7 @@ static void lsEntry(){
   int u=sceUserServiceInitialize(&up); int uid=0; int g1=sceUserServiceGetInitialUser(&uid); wzlog("ls: user init 0x%x initial 0x%x uid %d",(unsigned)u,(unsigned)g1,uid);
   int p=scePadInit(); padH=scePadOpen(uid,0,0,NULL); wzlog("ls: pad init 0x%x open %d",(unsigned)p,padH);
   if(!gpuInit()){ wzlog("ls: gpuInit FAILED"); for(;;)sceKernelUsleep(100000); }
-  lsInitTex(); lsInitMats(); static ls::World w; w.init(); w.toMenu(); wzlog("ls: world ready tiles %d",(int)w.tiles.size());
+  lsInitTex(); lsInitMats(); { pthread_t at; int pr=pthread_create(&at,NULL,lsAudioThread,NULL); wzlog("ls audio thread create %d",pr); } static ls::World w; w.init(); w.toMenu(); wzlog("ls: world ready tiles %d",(int)w.tiles.size());
   static OrbisPadData d0,d1; uint32_t prev0=0,prev1=0; int padH2=-1; uint64_t last=sceKernelGetProcessTime(); float fpsT=0; int fpsN=0; int frame=0; bool wasTest=false;
   for(;;){ frame++; uint64_t now=sceKernelGetProcessTime(); float dt=(now-last)/1e6f; last=now; if(dt<=0)dt=0.001f; if(dt>0.1f)dt=0.1f;
     fpsT+=dt; fpsN++; if(fpsT>=0.5f){ w.fps=fpsN/fpsT; fpsT=0; fpsN=0; }
@@ -60,7 +63,7 @@ static void lsEntry(){
         if(padH2<0){ int h=scePadOpen(uid,0,1,NULL); wzlog("ls: pad2 same user idx1 -> %d",h); if(h>=0)padH2=h; } }
       if(padH2>=0){ lsReadPad(padH2,d1,prev1,in[1],c1); if(!c1&&frame%120==0){ /* اليد انقطعت */ } } }
     in[1].ok=in[1].up=in[1].down=in[1].back=in[1].pause=in[1].fps=false; if(w.st==ls::PLAY){ in[0].up=in[0].down=false; }
-    w.update(dt,in);
+    w.update(dt,in); for(auto&e:w.sfxq)gLsMix.push(e.snd,e.vol,e.pitch,e.pan); w.sfxq.clear(); gLsMix.loops(w.lpAmb,w.lpChase,w.lpBreath,w.lpBreathPan);
     if(wasTest&&w.reportReady&&w.st==ls::MENU){ FILE*fp=fopen("/data/ls_fps.txt","a"); if(fp){ fprintf(fp,"build %d: %s\n",(int)BUILD_ID,w.report.c_str()); fclose(fp); } wzlog("ls: fps test: %s",w.report.c_str()); wasTest=false; w.reportReady=true; }
     if(w.st==ls::FPSTEST)wasTest=true;
     lsRender(w);

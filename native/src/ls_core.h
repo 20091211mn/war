@@ -12,6 +12,7 @@
 #include "../gen/ls_level.h"
 #include "../gen/ls_text.h"
 #include "../gen/ls_tex.h"
+#include "../gen/ls_snd.h"
 namespace ls {
 static const float PI=3.14159265f;
 static inline float clampf(float v,float a,float b){return v<a?a:v>b?b:v;}
@@ -91,6 +92,13 @@ struct World{
   Player pl[2]; float feet[2]={0,0}; int nPlayers=1; State st=MENU; int menuSel=0; float t=0; float stT=0; bool showFps=false; float fps=0; bool sortBack=false; bool monsterOn=true;
   float mx=0,mz=-25,mfeet=0,myaw=0; int mState=0; std::vector<float> pathX,pathZ; size_t pathI=0; float repath=0,lastSeenT=99,lsx=0,lsz=0; int lsL=0; int patrolGoal=-1; float waitT=0; bool seesAny=false; float chaseDist=99; float loseT=0; float mgx=1e9f,mgz=1e9f;
   uint32_t rs=777; bool runNoise[2]={false,false};
+  // ---------- الصوت: أحداث تُرسَل للمازج + حلقات مستمرة ----------
+  struct SfxEv{ int snd; float vol,pitch,pan; }; std::vector<SfxEv> sfxq; float lpAmb=0,lpChase=0,lpBreath=0,lpBreathPan=0; float stepAcc[2]={0,0},mstepAcc=0,heartT=0,chaseK=0; int prevMState=0; bool prevPower=false;
+  static float dbLin(float db){ return powf(10.f,db/20.f); }
+  float rr(float a,float b){ return a+(b-a)*rnd(); }
+  void sfx(int snd,float db,float pitch=1.f){ sfxq.push_back({snd,dbLin(db),pitch,0.f}); }
+  bool spatial(float x,float z,float dist,float&gain,float&pan){ gain=0; pan=0; for(int i=0;i<nPlayers;i++){ float dx=x-pl[i].x,dz=z-pl[i].z; float d=sqrtf(dx*dx+dz*dz); if(d>=dist)continue; float g=std::min(1.f,4.f/std::max(d,4.f))*(1.f-sqf(d/dist)); if(g>gain){ gain=g; pan=d>0.01f?clampf((dx*(-cosf(pl[i].yaw))+dz*sinf(pl[i].yaw))/d,-1,1):0.f; } } return gain>0.002f; }
+  void sfxAt(int snd,float x,float z,float db,float pitch,float dist){ float g,pan; if(spatial(x,z,dist,g,pan))sfxq.push_back({snd,dbLin(db)*g,pitch,pan}); }
   float testT=0; std::vector<float> dts; std::string report; bool reportReady=false; int testViews=2; int nTilesLast=0,nTrisLast=0; std::vector<float> patX,patZ; std::vector<int> patL;
   float rnd(){ rs=rs*1664525u+1013904223u; return ((rs>>8)&0xFFFF)/65536.f; }
   static int lvl(float feetY){ return feetY>1.7f?1:0; }
@@ -161,27 +169,30 @@ struct World{
     pitch=0.05f*sinf(tt*0.7f); }
   void update(float dt,const PInput*in){
     t+=dt; stT+=dt; if(dt>0.1f)dt=0.1f; for(Door&d:doors){ float tg=d.open?1.f:0.f; d.swing+=clampf(tg-d.swing,-dt*3.f,dt*3.f); }
-    if(st==MENU){ if(in[0].down)menuSel=(menuSel+1)%4; if(in[0].up)menuSel=(menuSel+3)%4; if(in[0].fps)showFps=!showFps; if(in[0].ok){ if(menuSel==0)startGame(1); else if(menuSel==1)startGame(2); else if(menuSel==2)startTest(2); else startTest(1); } return; }
+    if(st==MENU){ if(in[0].down){ menuSel=(menuSel+1)%4; sfx(SN_CLICK,-8.f); } if(in[0].up){ menuSel=(menuSel+3)%4; sfx(SN_CLICK,-8.f); } if(in[0].ok)sfx(SN_CLICK,-4.f,0.6f); if(in[0].fps)showFps=!showFps; if(in[0].ok){ if(menuSel==0)startGame(1); else if(menuSel==1)startGame(2); else if(menuSel==2)startTest(2); else startTest(1); } return; }
     if(st==FPSTEST){ testT+=dt; dts.push_back(dt); if(in[0].back||in[0].pause){ toMenu(); return; } if(testT>=20.f)finishTest(); return; }
     if(in[0].fps)showFps=!showFps;
     if(st==WIN||st==LOSE){ if(stT>1.5f&&(in[0].ok||in[0].back||in[0].pause))toMenu(); if(monsterOn)updateMonster(dt); return; }
     if(in[0].pause){ toMenu(); return; }
     for(int i=0;i<nPlayers;i++)updatePlayer(i,dt,in[i]);
-    if(monsterOn)updateMonster(dt);
+    if(monsterOn)updateMonster(dt); audioTick(dt);
     bool allDown=true; for(int i=0;i<nPlayers;i++)if(!pl[i].down)allDown=false; if(allDown){ loseT+=dt; if(loseT>1.6f){ st=LOSE; stT=0; } }
-    if(power) for(int i=0;i<nPlayers;i++) if(!pl[i].down&&pl[i].z<-30.7f){ st=WIN; stT=0; }
+    if(power) for(int i=0;i<nPlayers;i++) if(!pl[i].down&&pl[i].z<-30.7f){ st=WIN; stT=0; sfx(SN_STING,0.f,1.15f); }
   }
   void finishTest(){ float tot=0,mxd=0; for(float d:dts){tot+=d; mxd=std::max(mxd,d);} std::vector<float> s=dts; std::sort(s.begin(),s.end()); float p99=s.empty()?0:s[(size_t)((s.size()-1)*0.99f)]; float avg=tot>0?dts.size()/tot:0; char b[512]; snprintf(b,sizeof b,"AVG %.1f FPS  MIN %.1f  1%% LOW %.1f  MAX FRAME %.1f MS  VIEWS %d  FRAMES %d",avg,mxd>0?1.f/mxd:0,p99>0?1.f/p99:0,mxd*1000.f,testViews,(int)dts.size()); report=b; reportReady=true; st=MENU; menuSel=0; stT=0; }
   void followGround(float&fy,float x,float z,float dt){ float g=groundAt(x,z,fy); if(g<-50.f)return; if(g>fy)fy=std::min(g,fy+6.f*dt); else fy=std::max(g,fy-9.f*dt); }
   void updatePlayer(int i,float dt,const PInput&in){ Player&p=pl[i]; if(p.msgT>0)p.msgT-=dt; if(p.down)return;
-    if(in.flash)p.flash=!p.flash; if(p.flash)p.battery=std::max(0.f,p.battery-dt/600.f);
+    if(in.flash){ p.flash=!p.flash; sfx(SN_CLICK,-6.f); } if(p.flash)p.battery=std::max(0.f,p.battery-dt/600.f);
     p.yaw-=in.lx*2.9f*dt; p.pitch=clampf(p.pitch+in.ly*2.2f*dt,-1.1f,1.1f);
     float sp=2.6f; bool run=in.sprint&&p.stam>0.04f&&(fabsf(in.mx)+fabsf(in.my)>0.1f); if(run){ sp=4.4f; p.stam-=0.26f*dt; } else p.stam=std::min(1.f,p.stam+0.16f*dt);
     float fx=sinf(p.yaw),fz=cosf(p.yaw),rx=-cosf(p.yaw),rz=sinf(p.yaw); float vx=(fx*in.my+rx*in.mx),vz=(fz*in.my+rz*in.mx); float m=sqrtf(vx*vx+vz*vz); if(m>1){vx/=m;vz/=m;}
-    p.x+=vx*sp*dt; p.z+=vz*sp*dt; collide(p.x,p.z,feet[i],0.3f); followGround(feet[i],p.x,p.z,dt); p.moved=std::min(1.f,m); p.bob+=m*sp*dt*2.2f; runNoise[i]=run&&m>0.2f;
-    if(in.use){ bool did=false; for(int k=0;k<3;k++)if(!fuseTaken[k]&&sqf(fusePos[k].x-p.x)+sqf(fusePos[k].z-p.z)<2.9f&&fabsf(feet[i]-0.f)<1.f){ fuseTaken[k]=true; p.fuses++; say(p,T_FUSE1+std::max(0,foundCount()-1)); did=true; break; }
-      if(!did&&!power&&sqf(panelX-p.x)+sqf(panelZ-p.z)<4.f){ did=true; if(p.fuses>0){ fusesIn+=p.fuses; p.fuses=0; for(int q=0;q<nPlayers;q++)say(pl[q],T_INSTALL,3); if(fusesIn>=3){ power=true; for(Door&d:doors)if(d.exitD){d.locked=false;} for(int q=0;q<nPlayers;q++)say(pl[q],nPlayers>1?T_POWER2:T_POWER1,6); } } else say(p,T_PANEL_EMPTY,2); }
-      if(!did){ int d=doorNear(p.x+sinf(p.yaw)*0.7f,p.z+cosf(p.yaw)*0.7f,feet[i],1.3f); if(d>=0){ Door&D=doors[d]; if(D.locked)say(p,T_LOCKED,2.5f); else D.open=!D.open; } } } }
+    p.x+=vx*sp*dt; p.z+=vz*sp*dt; collide(p.x,p.z,feet[i],0.3f); followGround(feet[i],p.x,p.z,dt); p.moved=std::min(1.f,m); p.bob+=m*sp*dt*2.2f; runNoise[i]=run&&m>0.2f; stepAcc[i]+=m*sp*dt; { float stride=run?1.9f:1.45f; if(stepAcc[i]>stride){ stepAcc[i]=0; sfx(SN_STEP0+(int)(rnd()*4)%4,run?-8.f:-16.f,rr(0.92f,1.08f)); } }
+    if(in.use){ bool did=false; for(int k=0;k<3;k++)if(!fuseTaken[k]&&sqf(fusePos[k].x-p.x)+sqf(fusePos[k].z-p.z)<2.9f&&fabsf(feet[i]-0.f)<1.f){ fuseTaken[k]=true; p.fuses++; sfx(SN_PICKUP,-4.f); say(p,T_FUSE1+std::max(0,foundCount()-1)); did=true; break; }
+      if(!did&&!power&&sqf(panelX-p.x)+sqf(panelZ-p.z)<4.f){ did=true; if(p.fuses>0){ fusesIn+=p.fuses; p.fuses=0; sfx(SN_CLANG,-6.f,1.6f); for(int q=0;q<nPlayers;q++)say(pl[q],T_INSTALL,3); if(fusesIn>=3){ power=true; sfx(SN_POWER,-2.f); for(Door&d:doors)if(d.exitD){d.locked=false;} for(int q=0;q<nPlayers;q++)say(pl[q],nPlayers>1?T_POWER2:T_POWER1,6); } } else say(p,T_PANEL_EMPTY,2); }
+      if(!did){ int d=doorNear(p.x+sinf(p.yaw)*0.7f,p.z+cosf(p.yaw)*0.7f,feet[i],1.3f); if(d>=0){ Door&D=doors[d]; if(D.locked)say(p,T_LOCKED,2.5f); else { D.open=!D.open; sfxAt(D.exitD?SN_CLANG:SN_DOOR,D.hx,D.hz,-4.f,rr(0.9f,1.1f),18.f); } } } } }
+  void audioTick(float dt){ lpAmb=1.f; float tgt=(st==PLAY&&monsterOn&&mState==2&&chaseDist<20.f)?1.f:0.f; chaseK=tgt>chaseK?std::min(tgt,chaseK+dt*2.5f):std::max(tgt,chaseK-dt*0.35f); lpChase=chaseK;
+    if(st==PLAY&&monsterOn){ if(mState==2&&prevMState!=2)sfxAt(SN_GROWL,mx,mz,0.f,1.f,30.f); prevMState=mState; float g,pan; if(spatial(mx,mz,11.f,g,pan)){ lpBreath=g*dbLin(-9.f); lpBreathPan=pan; } else lpBreath=0;
+      float danger=clampf(1.f-chaseDist/14.f,0,1); heartT-=dt; if(danger>0.12f&&heartT<=0.f){ heartT=0.46f+(1.15f-0.46f)*(1.f-danger); sfx(SN_HEARTBEAT,-18.f+17.f*danger); } } else lpBreath=0; }
   void updateMonster(float dt){
     int tgt=-1; float bd=1e9f; for(int i=0;i<nPlayers;i++){ if(pl[i].down)continue; float d=sqf(pl[i].x-mx)+sqf(pl[i].z-mz)+4.f*sqf(feet[i]-mfeet); if(d<bd){bd=d;tgt=i;} }
     if(tgt<0)return; float dist=sqrtf(bd); chaseDist=dist; bool sees=dist<16.f&&fabsf(feet[tgt]-mfeet)<1.4f&&clear3(mx,mfeet+1.4f,mz,pl[tgt].x,feet[tgt]+1.4f,pl[tgt].z); seesAny=sees;
@@ -193,9 +204,9 @@ struct World{
     float tx=gx,tz=gz; bool onSt=stairOverride(mx,mz,mfeet,gL,tx,tz); if(onSt){ pathX.clear(); } else if(!direct){ repath-=dt; bool far=sqf(mgx-gx)+sqf(mgz-gz)>1.f; if(repath<=0||far||pathX.empty()){ if(astar(mx,mz,mL,gx,gz,gL,pathX,pathZ)){ pathI=0; } else { pathX.clear(); pathZ.clear(); } repath=0.8f; mgx=gx; mgz=gz; }
       while(pathI+1<pathX.size()&&sqf(pathX[pathI]-mx)+sqf(pathZ[pathI]-mz)<0.04f)pathI++; if(pathI<pathX.size()){ tx=pathX[pathI]; tz=pathZ[pathI]; } }
     else pathX.clear();
-    int dn=doorNear(mx,mz,mfeet,1.5f); if(dn>=0&&!doors[dn].open&&!doors[dn].locked)doors[dn].open=true;
-    float dx=tx-mx,dz=tz-mz,d=sqrtf(dx*dx+dz*dz); if(d>0.01f){ myaw=atan2f(dx,dz); float s=std::min(speed*dt,d); mx+=dx/d*s; mz+=dz/d*s; collide(mx,mz,mfeet,0.3f,true); followGround(mfeet,mx,mz,dt); }
-    for(int i=0;i<nPlayers;i++){ if(pl[i].down)continue; if(fabsf(feet[i]-mfeet)<1.5f&&sqf(pl[i].x-mx)+sqf(pl[i].z-mz)<0.85f*0.85f){ pl[i].down=true; say(pl[i],T_CAUGHT,99); if(nPlayers>1)for(int q=0;q<nPlayers;q++)if(q!=i&&!pl[q].down)say(pl[q],T_MATE_CAUGHT,4); } } }
+    int dn=doorNear(mx,mz,mfeet,1.5f); if(dn>=0&&!doors[dn].open&&!doors[dn].locked){ doors[dn].open=true; sfxAt(SN_DOOR,doors[dn].hx,doors[dn].hz,-4.f,rr(0.9f,1.1f),18.f); }
+    float dx=tx-mx,dz=tz-mz,d=sqrtf(dx*dx+dz*dz); if(d>0.01f){ myaw=atan2f(dx,dz); float s=std::min(speed*dt,d); mx+=dx/d*s; mz+=dz/d*s; mstepAcc+=s; if(mstepAcc>(mState==2?1.5f:1.2f)){ mstepAcc=0; sfxAt(SN_MSTEP0+(int)(rnd()*3)%3,mx,mz,mState==2?2.f:-3.f,rr(0.85f,1.1f),24.f); } collide(mx,mz,mfeet,0.3f,true); followGround(mfeet,mx,mz,dt); }
+    for(int i=0;i<nPlayers;i++){ if(pl[i].down)continue; if(fabsf(feet[i]-mfeet)<1.5f&&sqf(pl[i].x-mx)+sqf(pl[i].z-mz)<0.85f*0.85f){ pl[i].down=true; sfx(SN_STING,-7.f); if(nPlayers>1)sfxAt(SN_SCREAM,pl[i].x,pl[i].z,2.f,1.f,40.f); say(pl[i],T_CAUGHT,99); if(nPlayers>1)for(int q=0;q<nPlayers;q++)if(q!=i&&!pl[q].down)say(pl[q],T_MATE_CAUGHT,4); } } }
   // ---------- توليد المشهد ----------
   void prepareFrame(){ dyn.clear();
     auto B=[&](float x0,float y0,float z0,float x1,float y1,float z1,float r,float g,float b,float em,float step,int kind){ Obb o=makeObb((x0+x1)*0.5f,(y0+y1)*0.5f,(z0+z1)*0.5f,(x1-x0)*0.5f,(y1-y0)*0.5f,(z1-z0)*0.5f); size_t n=dyn.size(); addObbTiles(dyn,o,r,g,b,em,step,63,kind); for(size_t i=n;i<dyn.size();i++){ dyn[i].bl[0]=dyn[i].bl[1]=dyn[i].bl[2]=0.1f; } };

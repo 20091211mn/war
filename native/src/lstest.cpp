@@ -1,6 +1,7 @@
 // اختبار Last Shift على الكمبيوتر: منطق + هندسة + لقطات بمُرسِم برمجي (نفس المثلثات التي تذهب للـGPU)
 #include <ctime>
 #include "ls_core.h"
+#include "ls_audio.h"
 #include <cstdio>
 using namespace ls;
 static std::vector<uint8_t> MATX[6]; static int MATS[6];
@@ -53,4 +54,6 @@ int main(int argc,char**argv){ int fails=0; auto CHECK=[&](bool c,const char*m){
   w.startGame(1); w.monsterOn=false; w.pl[0].x=7.2f;w.pl[0].z=-7.f;w.pl[0].yaw=0; renderScreen(w,1280,720,img); ppm("/tmp/ls_stairs.ppm",img,1280,720);
   w.toMenu(); renderScreen(w,1280,720,img); ppm("/tmp/ls_menu.ppm",img,1280,720);
   { World::Scene tv; float vp[16]; w.startGame(2); w.prepareFrame(); clock_t c=clock(); for(int i=0;i<200;i++){ tv.clear(); w.buildView(0,2.f,0.8f,tv,vp);} printf("buildView avg %.3f ms, tris %d\n",(double)(clock()-c)/CLOCKS_PER_SEC*1000/200,w.nTrisLast); }
+  { LsMixer mx; mx.loops(1,1,1,0); mx.push(SN_DOOR,1,1,0.5f); static int16_t b[2*2048]; double e=0; for(int i=0;i<50;i++){ mx.mix(b,2048); for(int k=0;k<4096;k++)e+=fabs((double)b[k]); } CHECK(e>1e5,"audio mixer produces sound"); }
+  { World w2; w2.init(); w2.startGame(1); PInput in[2]; in[0].my=1; w2.sfxq.clear(); for(int i=0;i<200;i++)w2.update(1/60.f,in); CHECK(!w2.sfxq.empty(),"walking makes footstep sounds"); }
   printf("%s\n",fails?"FAILED":"ALL OK"); return fails?1:0; }
