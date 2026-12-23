@@ -11,6 +11,7 @@
 #include <algorithm>
 #include "../gen/ls_level.h"
 #include "../gen/ls_text.h"
+#include "../gen/ls_tex.h"
 namespace ls {
 static const float PI=3.14159265f;
 static inline float clampf(float v,float a,float b){return v<a?a:v>b?b:v;}
@@ -99,7 +100,7 @@ struct World{
     boxes.clear(); tiles.clear(); lamps.clear(); doors.clear();
     for(int i=0;i<LS_NBOXES;i++){ const LBox&s=LS_BOXES[i]; Obb b; for(int k=0;k<3;k++){b.c[k]=s.c[k];b.h[k]=s.s[k]*0.5f;} memcpy(b.R,s.r,sizeof b.R); obbFinish(b); boxes.push_back(b);
       float sx=s.s[0],sy=s.s[1],sz=s.s[2]; bool tilted=fabsf(s.r[4]-1.f)>0.001f; uint32_t h=(uint32_t)(i*2654435761u); float v=0.9f+0.1f*((h>>8&15)/15.f);
-      if(tilted){ addObbTiles(tiles,b,0.42f,0.42f,0.44f,0,0.8f,(1<<3)|(1<<2),3); }
+      if(tilted){ addObbTiles(tiles,b,0.42f,0.42f,0.44f,0,0.8f,(1<<3)|(1<<2),12); }
       else if(sy<=0.25f&&sx>1.2f&&sz>1.2f){ bool ground=s.c[1]<0.f; if(ground)addObbTiles(tiles,b,0.5f,0.55f,0.52f,0,1.f,1<<3,1); else { addObbTiles(tiles,b,0.5f,0.55f,0.52f,0,1.f,1<<3,1); addObbTiles(tiles,b,0.72f,0.74f,0.72f,0,1.f,1<<2,2); } }
       else if(sy>=2.2f){ float r=s.c[1]>3.4f?0.74f:0.6f,g=s.c[1]>3.4f?0.72f:0.7f,bb=s.c[1]>3.4f?0.62f:0.64f; addObbTiles(tiles,b,r*v,g*v,bb*v,0,1.f,(1<<0)|(1<<1)|(1<<4)|(1<<5),0); }
       else { static const float PC[6][3]={{0.78f,0.8f,0.82f},{0.5f,0.52f,0.55f},{0.45f,0.32f,0.2f},{0.3f,0.42f,0.6f},{0.22f,0.22f,0.25f},{0.6f,0.58f,0.5f}}; const float*pc=PC[(h>>16)%6]; addObbTiles(tiles,b,pc[0],pc[1],pc[2],0,0.6f,63&~(1<<2),3); } }
@@ -198,7 +199,7 @@ struct World{
   // ---------- توليد المشهد ----------
   void prepareFrame(){ dyn.clear();
     auto B=[&](float x0,float y0,float z0,float x1,float y1,float z1,float r,float g,float b,float em,float step,int kind){ Obb o=makeObb((x0+x1)*0.5f,(y0+y1)*0.5f,(z0+z1)*0.5f,(x1-x0)*0.5f,(y1-y0)*0.5f,(z1-z0)*0.5f); size_t n=dyn.size(); addObbTiles(dyn,o,r,g,b,em,step,63,kind); for(size_t i=n;i<dyn.size();i++){ dyn[i].bl[0]=dyn[i].bl[1]=dyn[i].bl[2]=0.1f; } };
-    for(const Door&d:doors){ float a=(d.yaw+(d.exitD?0.f:1.f)*d.swing*85.f)*PI/180.f; Obb o=makeObb(d.hx+cosf(a)*d.w*0.5f,d.y+1.05f,d.hz-sinf(a)*d.w*0.5f,d.w*0.5f,1.05f,0.04f,d.yaw+d.swing*85.f); size_t n=dyn.size(); if(d.exitD)addObbTiles(dyn,o,power?0.2f:0.5f,power?0.7f:0.12f,power?0.25f:0.1f,power?0.f:0.f,0.5f,63,6); else addObbTiles(dyn,o,0.46f,0.34f,0.22f,0,0.5f,63,6); for(size_t i=n;i<dyn.size();i++){ dyn[i].bl[0]=0.08f;dyn[i].bl[1]=0.09f;dyn[i].bl[2]=0.1f; dyn[i].fl=d.y>1.f?1:0; } }
+    for(const Door&d:doors){ float a=(d.yaw+(d.exitD?0.f:1.f)*d.swing*85.f)*PI/180.f; Obb o=makeObb(d.hx+cosf(a)*d.w*0.5f,d.y+1.05f,d.hz-sinf(a)*d.w*0.5f,d.w*0.5f,1.05f,0.04f,d.yaw+d.swing*85.f); size_t n=dyn.size(); if(d.exitD)addObbTiles(dyn,o,power?0.2f:0.5f,power?0.7f:0.12f,power?0.25f:0.1f,power?0.f:0.f,0.5f,63,11); else addObbTiles(dyn,o,0.46f,0.34f,0.22f,0,0.5f,63,6); for(size_t i=n;i<dyn.size();i++){ dyn[i].bl[0]=0.08f;dyn[i].bl[1]=0.09f;dyn[i].bl[2]=0.1f; dyn[i].fl=d.y>1.f?1:0; } }
     for(int k=0;k<3;k++)if(!fuseTaken[k]){ float p=0.8f+0.2f*sinf(t*4+k); const Spot&s=fusePos[k]; B(s.x-0.06f,s.y-0.06f,s.z-0.06f,s.x+0.06f,s.y+0.06f,s.z+0.06f,1.f*p,0.85f*p,0.15f*p,1.f,0.12f,7); }
     { float pr=power?0.2f:0.9f,pg=power?0.9f:0.2f; B(-1.5f,0.9f,-29.0f,-1.36f,1.8f,-28.2f,0.3f,0.32f,0.3f,0,0.5f,7); for(int i=0;i<3;i++){ bool on=i<fusesIn; B(-1.35f,1.55f,-28.8f+i*0.2f-0.03f,-1.31f,1.6f,-28.8f+i*0.2f+0.03f,on?0.2f:pr,on?0.9f:0.15f,0.1f,1.f,0.1f,7); } (void)pg; }
     if(st==PLAY||st==WIN||st==LOSE){ for(int i=0;i<nPlayers;i++){ const Player&p=pl[i]; float f=feet[i]; float c=i?0.2f:0.9f; B(p.x-0.22f,f+0.15f,p.z-0.22f,p.x+0.22f,f+1.35f,p.z+0.22f,0.15f,0.3f+0.2f*(1-c),c*0.6f+0.2f,0,0.6f,20+i); B(p.x-0.15f,f+1.35f,p.z-0.15f,p.x+0.15f,f+1.65f,p.z+0.15f,0.8f,0.65f,0.55f,0,0.4f,20+i); } }
@@ -208,7 +209,9 @@ struct World{
       float ex=s*0.2f,ez=c*0.2f; float sx=c*0.09f,sz=-s*0.09f; for(int e=-1;e<=1;e+=2){ B(x+ex+sx*e-0.04f,f+1.75f,z+ez+sz*e-0.04f,x+ex+sx*e+0.04f,f+1.82f,z+ez+sz*e+0.04f,1.f,0.05f,0.05f,1.f,0.2f,10); } } }
   float flickerMul(int i)const{ if(!monsterOn||pl[i].down)return 1.f; float d=sqrtf(sqf(pl[i].x-mx)+sqf(pl[i].z-mz)); if(fabsf(feet[i]-mfeet)>1.5f||d>11.f)return 1.f; float k=1.f-d/11.f; float w=sinf(t*53.f)+sinf(t*29.f+1.f)+sinf(t*7.f); return w>2.2f-k*1.6f?0.15f:1.f; }
   struct Pend{ float d; float c[12]; float u,v; }; std::vector<Pend> pending;
-  void buildView(int vi,float aspect,float fovV,std::vector<float>&out,float*vpOut){
+  struct Scene{ std::vector<float> mat[6],plain,light; void clear(){ for(auto&m:mat)m.clear(); plain.clear(); light.clear(); } };
+  static int matOf(int kind){ switch(kind){case 0:return 0;case 1:return 1;case 2:return 2;case 6:return 3;case 11:return 4;case 3:return 5;case 12:return 1;} return -1; }
+  void buildView(int vi,float aspect,float fovV,Scene&so,float*vpOut){ std::vector<float>&out=so.plain;
     float ex,ey,ez,yaw,pitch; camPose(vi,ex,ey,ez,yaw,pitch); float cp=cosf(pitch),sp=sinf(pitch); float fx=sinf(yaw)*cp,fy=sp,fz=cosf(yaw)*cp; float rx=-cosf(yaw),rz=sinf(yaw); float ux=-sinf(yaw)*sp,uy=cp,uz=-cosf(yaw)*sp;
     float P[16]={0},V[16]={0}; float f=1.f/tanf(fovV*0.5f),zn=0.08f,zf=60.f; P[0]=f/aspect;P[5]=f;P[10]=(zf+zn)/(zn-zf);P[11]=-1;P[14]=2*zf*zn/(zn-zf);
     V[0]=rx;V[4]=0;V[8]=rz;V[12]=-(rx*ex+rz*ez); V[1]=ux;V[5]=uy;V[9]=uz;V[13]=-(ux*ex+uy*ey+uz*ez); V[2]=-fx;V[6]=-fy;V[10]=-fz;V[14]=fx*ex+fy*ey+fz*ez; V[15]=1; mul4(P,V,vpOut);
@@ -219,17 +222,22 @@ struct World{
     struct DL{ float x,y,z,R,I,r,g,b; }; DL dl[6]; int nd=0; for(int k=0;k<3;k++)if(!fuseTaken[k]&&nd<6)dl[nd++]={fusePos[k].x,fusePos[k].y,fusePos[k].z,3.5f,0.8f,1.f,0.85f,0.3f}; if(monsterOn&&nd<6)dl[nd++]={mx,mfeet+1.7f,mz,3.2f,0.35f,1.f,0.1f,0.1f};
     const float cosCut=cosf(0.5f); int myFloor=ey>UPY+0.5f?1:0; bool nearStair=(ex>3.5f&&ex<11.f&&ez>-9.f&&ez<4.f);
     int tilesN=0;
-    auto shade=[&](const Tile&q,float*col){ float lr=q.bl[0]+q.ff[0]*fk[0],lg=q.bl[1]+q.ff[1]*fk[0],lb=q.bl[2]+q.ff[2]*fk[0]; float nx=q.nx,ny=q.ny,nz=q.nz;
+    auto light=[&](const Tile&q,float*L){ float lr=q.bl[0]+q.ff[0]*fk[0],lg=q.bl[1]+q.ff[1]*fk[0],lb=q.bl[2]+q.ff[2]*fk[0]; float nx=q.nx,ny=q.ny,nz=q.nz;
       for(int i=0;i<nd;i++){ const DL&l=dl[i]; float dx=l.x-q.cx,dy=l.y-q.cy,dz=l.z-q.cz; float d2=dx*dx+dy*dy+dz*dz; if(d2>=l.R*l.R)continue; float d=sqrtf(d2); float ndl=(nx*dx+ny*dy+nz*dz)/(d+1e-4f); if(ndl<=0.f)continue; float a=1.f-d/l.R; a*=a; float k=l.I*a*(0.3f+0.7f*ndl); lr+=k*l.r;lg+=k*l.g;lb+=k*l.b; }
       for(int i=0;i<nf;i++){ const FL&f2=fls[i]; if(!f2.on)continue; float dx=q.cx-f2.x,dy=q.cy-f2.y,dz=q.cz-f2.z; float d2=dx*dx+dy*dy+dz*dz; if(d2>324.f||d2<1e-4f)continue; float d=sqrtf(d2); float ca=(f2.dx*dx+f2.dy*dy+f2.dz*dz)/d; if(ca<cosCut)continue; float ndl=-(nx*dx+ny*dy+nz*dz)/d; if(ndl<=0.f)continue; float sp2=(ca-cosCut)/(1.f-cosCut); sp2=sqrtf(clampf(sp2*1.6f,0,1)); if(!clear3(f2.x,f2.y,f2.z,q.cx+nx*0.06f,q.cy+ny*0.06f,q.cz+nz*0.06f))continue; float k=f2.I*sp2/(1.f+0.045f*d2)*(0.3f+0.7f*ndl); lr+=k*1.f;lg+=k*0.95f;lb+=k*0.82f; }
-      if(q.emis>0){ col[0]=q.r;col[1]=q.g;col[2]=q.b; return; }
-      col[0]=sqrtf(clampf(q.r*lr,0,1)); col[1]=sqrtf(clampf(q.g*lg,0,1)); col[2]=sqrtf(clampf(q.b*lb,0,1)); };
-    auto doTile=[&](const Tile&q){ if(q.kind==20+vi&&(st==PLAY||st==WIN||st==LOSE))return; if(q.fl!=myFloor&&!nearStair)return; float dx=q.cx-ex,dy=q.cy-ey,dz=q.cz-ez; float d2=dx*dx+dy*dy+dz*dz; if(d2>34.f*34.f)return; float along=dx*fx+dy*fy+dz*fz; if(along<-1.3f)return; float col[3]; shade(q,col); float u,v; palUV(col[0],col[1],col[2],u,v);
-      if(sortBack){ Pend p; p.d=d2; for(int k=0;k<4;k++)for(int m=0;m<3;m++)p.c[k*3+m]=q.c[k][m]; p.u=u;p.v=v; pending.push_back(p); return; }
-      pushTri(out,q.c[0],q.c[1],q.c[2],u,v); pushTri(out,q.c[0],q.c[2],q.c[3],u,v); tilesN++; };
+      L[0]=lr;L[1]=lg;L[2]=lb; };
+    auto uvOf=[&](const Tile&q,int k,float&u,float&v){ float x=q.c[k][0],y=q.c[k][1],z=q.c[k][2]; if(fabsf(q.ny)>0.7f){ float sc=q.kind==3?0.8f:2.4f; u=x/sc; v=z/sc; } else { float sc=q.kind==3?0.8f:3.2f; float h=fabsf(q.nx)>fabsf(q.nz)?z:x; u=h/sc; v=1.f-(y-(q.fl?UPY:0.f))/sc; if(q.kind==3)v=1.f-y/sc; } };
+    auto doTile=[&](const Tile&q){ if(q.kind==20+vi&&(st==PLAY||st==WIN||st==LOSE))return; if(q.fl!=myFloor&&!nearStair)return; float dx=q.cx-ex,dy=q.cy-ey,dz=q.cz-ez; float d2=dx*dx+dy*dy+dz*dz; if(d2>34.f*34.f)return; float along=dx*fx+dy*fy+dz*fz; if(along<-1.3f)return; float L[3]; light(q,L); int m=matOf(q.kind);
+      if(q.emis>0||m<0||sortBack){ float col[3]; if(q.emis>0){ col[0]=q.r;col[1]=q.g;col[2]=q.b; } else { col[0]=sqrtf(clampf(q.r*L[0],0,1)); col[1]=sqrtf(clampf(q.g*L[1],0,1)); col[2]=sqrtf(clampf(q.b*L[2],0,1)); } float u,v; palUV(col[0],col[1],col[2],u,v);
+        if(sortBack){ Pend p; p.d=d2; for(int k=0;k<4;k++)for(int mm=0;mm<3;mm++)p.c[k*3+mm]=q.c[k][mm]; p.u=u;p.v=v; pending.push_back(p); return; }
+        pushTri(out,q.c[0],q.c[1],q.c[2],u,v); pushTri(out,q.c[0],q.c[2],q.c[3],u,v); tilesN++; return; }
+      float tr=1.f,tg=1.f,tb=1.f; if(q.kind==3){ tr=clampf(q.r/0.6f,0.3f,1.4f); tg=clampf(q.g/0.6f,0.3f,1.4f); tb=clampf(q.b/0.6f,0.3f,1.4f); }
+      float lc[3]={clampf(1.5f*sqrtf(L[0])*tr,0,1),clampf(1.5f*sqrtf(L[1])*tg,0,1),clampf(1.5f*sqrtf(L[2])*tb,0,1)}; float pu,pv; palUV(lc[0],lc[1],lc[2],pu,pv);
+      float uu[4],vv[4]; for(int k=0;k<4;k++)uvOf(q,k,uu[k],vv[k]); std::vector<float>&mo=so.mat[m]; const int ti[6]={0,1,2,0,2,3};
+      for(int j=0;j<6;j++){ int k=ti[j]; pushV(mo,q.c[k][0],q.c[k][1],q.c[k][2],uu[k],vv[k]); pushV(so.light,q.c[k][0],q.c[k][1],q.c[k][2],pu,pv); } tilesN++; };
     pending.clear(); for(const Tile&q:tiles)doTile(q); for(const Tile&q:dyn)doTile(q);
     if(sortBack){ std::sort(pending.begin(),pending.end(),[](const Pend&a,const Pend&b){return a.d>b.d;}); for(const Pend&p:pending){ pushTri(out,p.c,p.c+3,p.c+6,p.u,p.v); pushTri(out,p.c,p.c+6,p.c+9,p.u,p.v); tilesN++; } }
-    nTilesLast=tilesN; nTrisLast=(int)(out.size()/15); }
+    size_t tn=out.size()/15+so.light.size()/5; for(auto&mm:so.mat)tn+=mm.size()/15; nTilesLast=tilesN; nTrisLast=(int)tn; }
   // ---------- الواجهة (نفس تخطيط نسخة الأندرويد: عربية RTL) ----------
   struct Ui{ std::vector<float> tris,dim,txt; };
   static void uiQuad(std::vector<float>&o,float x,float y,float w,float h,float u0,float v0,float u1,float v1){ float p[6][4]={{x,y,u0,v0},{x+w,y,u1,v0},{x+w,y+h,u1,v1},{x,y,u0,v0},{x+w,y+h,u1,v1},{x,y+h,u0,v1}}; for(auto&q:p)for(float c:q)o.push_back(c); }
@@ -269,4 +277,6 @@ struct World{
 // فكّ ضغط أطلس النصوص إلى RGBA (ألوان مضروبة بالألفا): 4 بايت لكل بكسل
 static void ltDecode(std::vector<uint8_t>&rgba){ std::vector<uint8_t> a((size_t)LT_W*LT_H,0); size_t o=0; for(unsigned i=0;i+1<LT_RLE_N&&o<a.size();i+=2){ for(int j=0;j<LT_RLE[i+1]&&o<a.size();j++)a[o++]=LT_RLE[i]; }
   rgba.assign((size_t)LT_W*LT_H*4,0); for(int t=0;t<T_COUNT;t++){ const LTxt&r=LT[t]; for(int y=r.y;y<r.y+r.h&&y<LT_H;y++)for(int x=r.x;x<r.x+r.w&&x<LT_W;x++){ int al=a[(size_t)y*LT_W+x]; uint8_t*q=&rgba[((size_t)y*LT_W+x)*4]; q[0]=(uint8_t)(r.r*al/255);q[1]=(uint8_t)(r.g*al/255);q[2]=(uint8_t)(r.b*al/255);q[3]=(uint8_t)al; } } }
+// فكّ نسيج RGB565 إلى RGBA8
+static void ltexDecode(int i,std::vector<uint8_t>&rgba,int&size){ size=LTEX_S[i]; size_t off=0; for(int k=0;k<i;k++)off+=(size_t)LTEX_S[k]*LTEX_S[k]; rgba.resize((size_t)size*size*4); for(size_t p=0;p<(size_t)size*size;p++){ unsigned v=LTEX[off+p]; rgba[p*4]=(uint8_t)(((v>>11)&31)*255/31); rgba[p*4+1]=(uint8_t)(((v>>5)&63)*255/63); rgba[p*4+2]=(uint8_t)((v&31)*255/31); rgba[p*4+3]=255; } }
 } // namespace ls
