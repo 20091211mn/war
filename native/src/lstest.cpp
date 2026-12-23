@@ -4,7 +4,7 @@
 #include "ls_audio.h"
 #include <cstdio>
 using namespace ls;
-static std::vector<uint8_t> MATX[6]; static int MATS[6];
+static std::vector<uint8_t> MATX[12]; static int MATS[12];
 static void raster(const std::vector<float>&tv,const float*vp,int W,int H,std::vector<uint8_t>&img,std::vector<float>&zb,int ox,int oy,int mat=-1,int mode=0){
   for(size_t i=0;i+14<tv.size();i+=15){ float X[3],Y[3],Z[3],Wc[3]; bool ok=true; for(int k=0;k<3;k++){ const float*p=&tv[i+k*5]; float cx=vp[0]*p[0]+vp[4]*p[1]+vp[8]*p[2]+vp[12],cy=vp[1]*p[0]+vp[5]*p[1]+vp[9]*p[2]+vp[13],cz=vp[2]*p[0]+vp[6]*p[1]+vp[10]*p[2]+vp[14],cw=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15]; if(cw<0.08f){ok=false;break;} X[k]=(cx/cw*0.5f+0.5f)*W; Y[k]=(1-(cy/cw*0.5f+0.5f))*H; Z[k]=cz/cw; Wc[k]=cw; } if(!ok)continue;
     float r,g,b; if(mat<0)palRGB(tv[i+3],tv[i+4],r,g,b); else r=g=b=0; int x0=std::max(0,(int)floorf(std::min(X[0],std::min(X[1],X[2])))),x1=std::min(W-1,(int)ceilf(std::max(X[0],std::max(X[1],X[2])))),y0=std::max(0,(int)floorf(std::min(Y[0],std::min(Y[1],Y[2])))),y1=std::min(H-1,(int)ceilf(std::max(Y[0],std::max(Y[1],Y[2]))));
@@ -18,7 +18,7 @@ static void drawUi(const World::Ui&u,std::vector<uint8_t>&img,int W,int H,int ox
   fill(u.dim,0); fill(u.txt,1); }
 static void drawTris(const std::vector<float>&hud,std::vector<uint8_t>&img,int W,int H,int ox,int oy,int vw,int vh){ for(size_t i=0;i+14<hud.size();i+=15){ float r,g,b; palRGB(hud[i+3],hud[i+4],r,g,b); float x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(int k=0;k<3;k++){ x0=std::min(x0,hud[i+k*5]);x1=std::max(x1,hud[i+k*5]);y0=std::min(y0,hud[i+k*5+1]);y1=std::max(y1,hud[i+k*5+1]); } for(int y=std::max(0,(int)y0);y<std::min(vh,(int)ceilf(y1));y++)for(int x=std::max(0,(int)x0);x<std::min(vw,(int)ceilf(x1));x++){ uint8_t*q=&img[((size_t)(y+oy)*W+x+ox)*3]; q[0]=(uint8_t)(r*255);q[1]=(uint8_t)(g*255);q[2]=(uint8_t)(b*255);} } }
 static void renderScreen(World&w,int W,int H,std::vector<uint8_t>&img){ if(ATLAS.empty())ltDecode(ATLAS); img.assign((size_t)W*H*3,0); int nv=w.numViews(); w.prepareFrame();
-  for(int v=0;v<nv;v++){ int vh=nv==2?H/2:H,oy=nv==2?(v==0?0:H/2):0; std::vector<uint8_t> sub((size_t)W*vh*3,10); std::vector<float> zb((size_t)W*vh,2.f); World::Scene sc; World::Ui ui; float vp[16]; float fov=nv==2?0.70f:1.05f; if(MATX[0].empty())for(int k=0;k<6;k++)ltexDecode(k,MATX[k],MATS[k]); w.buildView(v,(float)W/vh,fov,sc,vp); for(int k=0;k<6;k++)if(!sc.mat[k].empty())raster(sc.mat[k],vp,W,vh,sub,zb,0,0,k); raster(sc.plain,vp,W,vh,sub,zb,0,0); raster(sc.light,vp,W,vh,sub,zb,0,0,-1,1);
+  for(int v=0;v<nv;v++){ int vh=nv==2?H/2:H,oy=nv==2?(v==0?0:H/2):0; std::vector<uint8_t> sub((size_t)W*vh*3,10); std::vector<float> zb((size_t)W*vh,2.f); World::Scene sc; World::Ui ui; float vp[16]; float fov=nv==2?0.70f:1.05f; if(MATX[0].empty())for(int k=0;k<12;k++)ltexDecode(k,MATX[k],MATS[k]); w.buildView(v,(float)W/vh,fov,sc,vp); for(int k=0;k<12;k++)if(!sc.mat[k].empty())raster(sc.mat[k],vp,W,vh,sub,zb,0,0,k); raster(sc.plain,vp,W,vh,sub,zb,0,0); raster(sc.light,vp,W,vh,sub,zb,0,0,-1,1);
     memcpy(&img[(size_t)oy*W*3],sub.data(),sub.size()); w.buildHud(v,(float)W,(float)vh,ui); drawTris(ui.tris,img,W,H,0,oy,W,vh); drawUi(ui,img,W,H,0,oy,W,vh); }
   World::Ui sc; w.buildScreen((float)W,(float)H,sc); drawUi(sc,img,W,H,0,0,W,H); drawTris(sc.tris,img,W,H,0,0,W,H); }
 // روبوت: يمشي بالمسار (A*) نحو هدف ويفتح الأبواب في طريقه
@@ -52,6 +52,8 @@ int main(int argc,char**argv){ int fails=0; auto CHECK=[&](bool c,const char*m){
   w.startGame(1); w.monsterOn=false; w.pl[0].x=0;w.pl[0].z=-14;w.pl[0].yaw=PI; renderScreen(w,1280,720,img); ppm("/tmp/ls_hall.ppm",img,1280,720);
   w.startGame(1); w.monsterOn=false; w.pl[0].x=0;w.pl[0].z=-14;w.pl[0].yaw=PI*0.5f; w.feet[0]=UPY; w.pl[0].z=-14.f; renderScreen(w,1280,720,img); ppm("/tmp/ls_up.ppm",img,1280,720);
   w.startGame(1); w.monsterOn=false; w.pl[0].x=7.2f;w.pl[0].z=-7.f;w.pl[0].yaw=0; renderScreen(w,1280,720,img); ppm("/tmp/ls_stairs.ppm",img,1280,720);
+  w.startGame(1); w.monsterOn=false; w.pl[0].x=-3.2f;w.pl[0].z=-11.f;w.pl[0].yaw=-PI*0.5f; renderScreen(w,1280,720,img); ppm("/tmp/ls_room2.ppm",img,1280,720);
+  w.startGame(1); w.monsterOn=false; w.pl[0].x=-3.5f;w.pl[0].z=-26.f;w.pl[0].yaw=-PI*0.75f; renderScreen(w,1280,720,img); ppm("/tmp/ls_room3.ppm",img,1280,720);
   w.toMenu(); renderScreen(w,1280,720,img); ppm("/tmp/ls_menu.ppm",img,1280,720);
   { World::Scene tv; float vp[16]; w.startGame(2); w.prepareFrame(); clock_t c=clock(); for(int i=0;i<200;i++){ tv.clear(); w.buildView(0,2.f,0.8f,tv,vp);} printf("buildView avg %.3f ms, tris %d\n",(double)(clock()-c)/CLOCKS_PER_SEC*1000/200,w.nTrisLast); }
   { LsMixer mx; mx.loops(1,1,1,0); mx.push(SN_DOOR,1,1,0.5f); static int16_t b[2*2048]; double e=0; for(int i=0;i<50;i++){ mx.mix(b,2048); for(int k=0;k<4096;k++)e+=fabs((double)b[k]); } CHECK(e>1e5,"audio mixer produces sound"); }

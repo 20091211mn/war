@@ -11,8 +11,8 @@ static void lsUseScene();
 static void lsOrtho(float W,float H,float*o){ float m[16]={2.f/W,0,0,0, 0,-2.f/H,0,0, 0,0,-1,0, -1,1,0,1}; memcpy(o,m,sizeof m); }
 static void lsBeginView(int vx,int vy,int vw,int vh){ glViewport(vx,vy,vw,vh); glEnable(GL_SCISSOR_TEST); glScissor(vx,vy,vw,vh); glDepthMask(GL_TRUE); glClearColor(0.01f,0.01f,0.02f,1.f); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); }
 static void lsDrawHud(const std::vector<float>&h,float W,float H){ if(h.empty())return; lsUseScene(); float vp[16]; lsOrtho(W,H,vp); glDisable(GL_DEPTH_TEST); gpuDraw(h,vp); if(gDepthBits>0)glEnable(GL_DEPTH_TEST); }
-static GLuint gLsTxt=0,gLsDim=0,gLsMat[6]={0,0,0,0,0,0};
-static void lsInitMats(){ if(gDepthBits<=0)return; static std::vector<uint8_t> px; for(int i=0;i<6;i++){ int sz; ls::ltexDecode(i,px,sz); glGenTextures(1,&gLsMat[i]); glBindTexture(GL_TEXTURE_2D,gLsMat[i]); glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,sz,sz,0,GL_RGBA,GL_UNSIGNED_BYTE,px.data()); glGenerateMipmap(GL_TEXTURE_2D); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT); } wzlog("ls: mats err=0x%x",(unsigned)glGetError()); }
+static GLuint gLsTxt=0,gLsDim=0,gLsMat[12]={0};
+static void lsInitMats(){ if(gDepthBits<=0)return; static std::vector<uint8_t> px; for(int i=0;i<12;i++){ int sz; ls::ltexDecode(i,px,sz); glGenTextures(1,&gLsMat[i]); glBindTexture(GL_TEXTURE_2D,gLsMat[i]); glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,sz,sz,0,GL_RGBA,GL_UNSIGNED_BYTE,px.data()); glGenerateMipmap(GL_TEXTURE_2D); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT); } wzlog("ls: mats err=0x%x",(unsigned)glGetError()); }
 static void lsInitTex(){ static std::vector<uint8_t> rgba; ls::ltDecode(rgba); glPixelStorei(GL_UNPACK_ALIGNMENT,1); glGenTextures(1,&gLsTxt); glBindTexture(GL_TEXTURE_2D,gLsTxt); glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,LT_W,LT_H,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
   static const uint8_t dim[4*4]={0,0,0,150, 0,0,0,150, 0,0,0,150, 0,0,0,150}; glGenTextures(1,&gLsDim); glBindTexture(GL_TEXTURE_2D,gLsDim); glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,2,2,0,GL_RGBA,GL_UNSIGNED_BYTE,dim);
@@ -32,7 +32,7 @@ static void lsRender(ls::World&w){
   w.sortBack=(gDepthBits==0); w.prepareFrame(); const int nv=w.numViews(); static ls::World::Scene sc; static ls::World::Ui ui;
   for(int v=0;v<nv;v++){ int vh=nv==2?OUT_H/2:OUT_H; int vy=nv==2?(v==0?OUT_H/2:0):0; lsBeginView(0,vy,OUT_W,vh);
     sc.clear(); float vp[16]; float fov=nv==2?0.72f:1.05f; w.buildView(v,(float)OUT_W/vh,fov,sc,vp); if(gDepthBits>0)glEnable(GL_DEPTH_TEST);
-    if(gDepthBits>0){ for(int m=0;m<6;m++){ if(sc.mat[m].empty())continue; glBindTexture(GL_TEXTURE_2D,gLsMat[m]); gpuDraw(sc.mat[m],vp); } }
+    if(gDepthBits>0){ for(int m=0;m<12;m++){ if(sc.mat[m].empty())continue; glBindTexture(GL_TEXTURE_2D,gLsMat[m]); gpuDraw(sc.mat[m],vp); } }
     glBindTexture(GL_TEXTURE_2D,gpPal); gpuDraw(sc.plain,vp);
     if(gDepthBits>0&&!sc.light.empty()){ glEnable(GL_BLEND); glBlendFunc(GL_DST_COLOR,GL_ZERO); glDepthMask(GL_FALSE); gpuDraw(sc.light,vp); glDepthMask(GL_TRUE); glDisable(GL_BLEND); }
     ui.tris.clear(); ui.dim.clear(); ui.txt.clear(); w.buildHud(v,(float)OUT_W,(float)vh,ui); lsDrawUi(ui,(float)OUT_W,(float)vh); }

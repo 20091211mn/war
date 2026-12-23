@@ -3,7 +3,7 @@
 import sys,struct
 from PIL import Image
 src=sys.argv[1] if len(sys.argv)>1 else '../horro-3d/assets/textures'
-T=[('wall_a',256),('floor_a',256),('ceiling_a',256),('door_wood_a',128),('door_metal_a',128),('metal_paint_a',128)]
+T=[('wall_a',256),('floor_a',256),('ceiling_a',256),('door_wood_a',128),('door_metal_a',128),('metal_paint_a',128),('metal_rust_a',128),('steel_a',128),('wood_a',128),('concrete_a',128),('tiles_white_a',128),('fabric_a',128)]
 data=[];dims=[]
 for n,s in T:
     im=Image.open(f'{src}/{n}.jpg').convert('RGB').resize((s,s),Image.LANCZOS); px=im.load()

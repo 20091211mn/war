@@ -31,6 +31,50 @@ func _run() -> void:
 	var doors: Array = []
 	for d in lv.doors:
 		doors.append([snappedf(d.global_position.x, 0.01), snappedf(d.global_position.y, 0.01), snappedf(d.global_position.z, 0.01), snappedf(rad_to_deg(d.global_rotation.y), 1.0), d.width])
+	var meshes: Array = []
+	stack = [lv]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D and n.mesh != null and n.is_visible_in_tree() and not (n is MultiMeshInstance3D):
+			var mi: MeshInstance3D = n
+			var bb: AABB = mi.mesh.get_aabb()
+			if bb.size.length() < 0.02 or bb.size.length() > 40.0:
+				continue
+			var mat: Material = mi.get_active_material(0)
+			var col := Color(0.5, 0.5, 0.5)
+			var emis := 0.0
+			var tex := ""
+			var alpha := 1.0
+			if mat is BaseMaterial3D:
+				col = mat.albedo_color
+				alpha = col.a
+				if mat.emission_enabled:
+					emis = mat.emission_energy_multiplier
+				if mat.albedo_texture != null:
+					tex = mat.albedo_texture.resource_path.get_file()
+				if mat.vertex_color_use_as_albedo and mi.mesh.get_surface_count() > 0:
+					var arr = mi.mesh.surface_get_arrays(0)
+					if arr.size() > Mesh.ARRAY_COLOR and arr[Mesh.ARRAY_COLOR] != null and arr[Mesh.ARRAY_COLOR].size() > 0:
+						var acc := Color(0, 0, 0)
+						var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+						for q in cs:
+							acc += q
+						col = acc / float(cs.size())
+			if alpha < 0.3:
+				continue
+			var t: Transform3D = mi.global_transform
+			var bs: Basis = t.basis
+			var sc := bs.get_scale()
+			var ob := bs.orthonormalized()
+			var ctr: Vector3 = t * (bb.position + bb.size * 0.5)
+			var sz := bb.size * sc
+			meshes.append([snappedf(ctr.x, 0.001), snappedf(ctr.y, 0.001), snappedf(ctr.z, 0.001), snappedf(sz.x, 0.001), snappedf(sz.y, 0.001), snappedf(sz.z, 0.001), snappedf(ob.x.x,0.0001), snappedf(ob.x.y,0.0001), snappedf(ob.x.z,0.0001), snappedf(ob.y.x,0.0001), snappedf(ob.y.y,0.0001), snappedf(ob.y.z,0.0001), snappedf(ob.z.x,0.0001), snappedf(ob.z.y,0.0001), snappedf(ob.z.z,0.0001), col.to_html(false), emis, tex, mi.mesh.get_class(), str(mi.get_parent().name) + "/" + str(mi.name)])
+	var f2 := FileAccess.open("/tmp/mesh_dump.json", FileAccess.WRITE)
+	f2.store_string(JSON.stringify(meshes))
+	f2.close()
+	print("MESHDUMP %d" % meshes.size())
 	var out := {"boxes": boxes, "lights": lights, "doors": doors, "plan": lv.plan.size(), "stair_x": [Level.STAIR_X.x, Level.STAIR_X.y], "stair_z": [Level.STAIR_Z.x, Level.STAIR_Z.y], "up_y": Level.UP_Y, "patrol": Array(Level.PATROL).map(func(v): return [v.x, v.y, v.z])}
 	var f := FileAccess.open("/tmp/level_dump.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))
