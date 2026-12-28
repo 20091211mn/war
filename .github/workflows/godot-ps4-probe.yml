@@ -1,0 +1,46 @@
+name: Godot PS4 feasibility probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install deps
+        run: sudo apt-get update -y && sudo apt-get install -y clang lld jq
+      - name: Download OpenOrbis toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          URL=""
+          for i in 1 2 3 4 5; do
+            URL=$(curl -sL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest | jq -r '[(.assets // [])[] | select(.name|test("linux|toolchain";"i"))][0].browser_download_url // empty')
+            [ -n "$URL" ] && break
+            sleep 8
+          done
+          [ -n "$URL" ] || { echo "no toolchain"; exit 1; }
+          mkdir -p /tmp/oo && curl -sL "$URL" -o /tmp/oo/tc.pkg
+          cd /tmp/oo && (tar -xf tc.pkg 2>/dev/null || unzip -q tc.pkg)
+          LX=$(find /tmp/oo -name link.x | head -1)
+          echo "OO=$(dirname "$LX")" >> "$GITHUB_ENV"
+      - name: Fetch Godot 3.5.3 (last series with a GLES2 renderer)
+        run: git clone -q --depth 1 -b 3.5.3-stable https://github.com/godotengine/godot /tmp/godot
+      - name: Probe - compile Godot core/ and servers/ with the OpenOrbis target (syntax only)
+        run: |
+          cd /tmp/godot; : > /tmp/ok.txt; : > /tmp/bad.txt; : > /tmp/err.txt
+          INC="-I. -Ithirdparty -Iplatform/x11 -isystem $OO/include -isystem $OO/include/c++/v1"
+          DEF="-DNO_THREADS -DNO_NETWORK -DUNIX_ENABLED -DGLES2_ENABLED -DNO_EDITOR_SPLASH -DTYPED_METHOD_BIND -DNO_SAFE_CAST"
+          FILES=$(find core servers scene/main -name '*.cpp' | head -400)
+          for f in $FILES; do
+            if clang++ --target=x86_64-pc-freebsd12-elf -fsyntax-only -std=c++14 -fno-exceptions $DEF $INC $f 2>/tmp/e.txt; then echo $f >> /tmp/ok.txt; else echo $f >> /tmp/bad.txt; grep -m1 'error:' /tmp/e.txt >> /tmp/err.txt; fi
+          done
+          {
+            echo "## Godot 3.5.3 on OpenOrbis (syntax-only probe, first 400 files of core/servers/scene-main)"
+            echo "compiled OK: $(wc -l < /tmp/ok.txt)"
+            echo "failed: $(wc -l < /tmp/bad.txt)"
+            echo '### Most common first errors'
+            sed -E 's/^[^ ]+: //' /tmp/err.txt | sort | uniq -c | sort -rn | head -15
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "### Files that failed (head)"; head -30 /tmp/bad.txt
